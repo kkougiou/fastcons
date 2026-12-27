@@ -2,6 +2,7 @@ cff-version: 1.2.0
 message: "If you use this software in your research, please cite it as below."
 title: "fastcons: Fast Landscape Connectivity, Climate Velocity, IUCN and EDGE2"
 version: 1.3.1
+doi: 10.5281/zenodo.25688060
 license: GPL-3.0-only
 repository-code: https://github.com/kkougiou/fastcons
 url: https://kkougiou.github.io/fastcons
@@ -10,5 +11,4 @@ authors:
     given-names: Konstantinos
     email: kkougiou@aua.gr
     orcid: https://orcid.org/0000-0002-6938-3025
-
 date-released: 2026-12-27

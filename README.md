@@ -1,6 +1,8 @@
 # fastcons <img src="man/figures/logo.png" align="right" height="138" alt="fastcons hex logo" />
 
-**Website:** [kkougiou.github.io/fastcons](https://kkougiou.github.io/fastcons/) · [Get started](https://kkougiou.github.io/fastcons/articles/fastcons.html) · [Reference](https://kkougiou.github.io/fastcons/reference/index.html) · [Benchmarks](https://kkougiou.github.io/fastcons/BENCHMARKS.html) · [ESM-verse Hub](https://kkougiou.github.io/esmverse/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25688060.svg)](https://doi.org/10.5281/zenodo.25688060)
+
+**Website:** [kkougiou.github.io/fastcons](https://kkougiou.github.io/fastcons/) · [Get started](https://kkougiou.github.io/fastcons/articles/fastcons.html) · [Reference](https://kkougiou.github.io/fastcons/reference/index.html) · [ESM-verse Hub](https://kkougiou.github.io/esmverse/)
 
 `fastcons` provides `19` compiled C++17 / OpenMP functions for climate and biotic velocity, minimum climate exposure, functional refugia, landscape resistance and connectivity, preliminary IUCN range screening, full-phylogeny `EDGE2`, and spatial conservation prioritisation. It works natively with `terra::SpatRaster`, `sf`, `ape::phylo`, and `fastbiodiv` range cubes.
 
@@ -106,11 +108,11 @@ biodiv_map_categorical(
 
 *Crete functional-refugia plate produced above (simulated distributions and reserves over 250 m topography derived from Copernicus WorldDEM™-90).*
 
-## Ecosystem & Benchmarks
+## Ecosystem & Interoperability
 
 `fastcons` builds upon and interoperates with established conservation tools (including `prioritizr`, `VoCC`, `climateStability`, `enmSdmX`, `gdistance`, `Circuitscape.jl`, `Omniscape.jl`, `phyloregion`, `phylospatial`, `ConR`, and `red`) and is not intended to replace them. Use `prioritizr` directly for exact MILP reserve formulations (`biodiv_prioritize(export_prioritizr = TRUE)` prepares aligned inputs for it), and `Circuitscape.jl` / `Omniscape.jl` for continental-scale multigrid connectivity.
 
-Reproducible runtime, memory, and numerical agreement benchmarks are documented in [BENCHMARKS.md](BENCHMARKS.md). Full software acknowledgements and primary references live in [REFERENCES.md](REFERENCES.md) and can be generated directly from result objects via `esmverse::esmverse_cite()`.
+Full software acknowledgements and primary references live in [REFERENCES.md](REFERENCES.md) and can be generated directly from result objects via `esmverse::esmverse_cite()`.
 
 ## Documentation
 
@@ -118,7 +120,7 @@ Reproducible runtime, memory, and numerical agreement benchmarks are documented 
 - [1. Climate velocity, minimum exposure, and functional refugia](https://kkougiou.github.io/fastcons/articles/01-velocity-mce-and-refugia.html)
 - [2. Landscape resistance, patch graphs, circuits, and Omniscape](https://kkougiou.github.io/fastcons/articles/02-connectivity-circuits-and-corridors.html)
 - [3. Preliminary IUCN screening, EDGE2, and spatial prioritisation](https://kkougiou.github.io/fastcons/articles/03-iucn-edge2-and-prioritization.html)
-- [Function Reference](https://kkougiou.github.io/fastcons/reference/index.html) · [Changelog](https://kkougiou.github.io/fastcons/news/index.html) · [Benchmarks](https://kkougiou.github.io/fastcons/BENCHMARKS.html) · [References](REFERENCES.md)
+- [Function Reference](https://kkougiou.github.io/fastcons/reference/index.html) · [Changelog](https://kkougiou.github.io/fastcons/news/index.html) · [References](REFERENCES.md)
 
 ## Data Attribution & Licence
 

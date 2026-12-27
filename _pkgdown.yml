@@ -77,7 +77,7 @@ home:
   links:
     - text: R-universe
       href: https://kkougiou.r-universe.dev
-    - text: GitHub releases and Zenodo archive links
+    - text: "Zenodo archive (DOI: 10.5281/zenodo.25688060)"
+      href: https://doi.org/10.5281/zenodo.25688060
+    - text: GitHub releases
       href: https://github.com/kkougiou/fastcons/releases
-    - text: Full benchmark tables
-      href: BENCHMARKS.html
