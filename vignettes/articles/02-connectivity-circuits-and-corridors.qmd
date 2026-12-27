@@ -1,0 +1,465 @@
+---
+title: "2. Landscape resistance, patch graphs, circuits, and Omniscape"
+format: html
+---
+
+<!-- Precomputed from _src/02-connectivity-circuits-and-corridors.qmd.orig via render_articles.R; do not edit by hand. -->
+
+<div class="esm-callout esm-callout-note" data-callout-kind="note">
+<div class="esm-callout-title">Virtual Crete Flora teaching dataset</div>
+
+All species suitabilities (`Creta_orophila`, `Creta_lefkensis`, `Creta_psiloritica`, `Creta_diktiana`, and companion `Creta_*` taxa) and reserve polygons in this guide are **virtual (simulated)** teaching datasets built on 250 m Crete topography (`EPSG:2100`, Greek Grid).
+
+**Crete elevation data**
+
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90.
+
+GPL-3 covers the package code. The Copernicus licence governs the elevation data and their derivatives. If you grant others the right to distribute the original or modified data or communicate them to the public, you must bind them to Article 6(a)–(d), including the applicable source and liability notices and the prohibition on implying official endorsement.
+
+</div>
+
+Conservation corridors connect mountain refugia across fragmented valleys. `fastcons` implements the full connectivity pipeline in compiled C++17 with bit-deterministic multi-threading (`1T == 2T == 4T`):
+
+1. **Resistance surface transformation:** negative-exponential Keeley curves versus linear and power transforms (`biodiv_suitability_to_resistance()`).
+2. **Patch-graph connectivity and corridors:** Pascual-Hortal & Saura (2006) `IIC`, Saura & Pascual-Hortal (2007) `PC` and leave-one-out `dPC` (partitioned following Saura & Rubio, 2010), and Dijkstra least-cost corridors (`biodiv_connectivity(method = "patch_lcp")`).
+3. **Kirchhoff circuit theory:** grounded superposition IC(0) effective resistance and pinch-point current density (`biodiv_connectivity(method = "circuit")`; McRae et al., 2008).
+4. **Moving-window omnidirectional connectivity:** Omniscape current density and null-normalised flow (`biodiv_connectivity(method = "omniscape")`; Landau et al., 2021).
+
+## 1. Build alpine suitability and the SwissTopo relief base
+
+We construct a combined alpine-clade suitability surface across the four virtual high-elevation taxa (`Creta_orophila`, `Creta_lefkensis`, `Creta_psiloritica`, and `Creta_diktiana`) on Crete and precompute the reusable 250 m SwissTopo/Imhof relief base.
+
+
+```r
+library(fastcons)
+library(fastrelief)
+library(esmverse)
+library(terra)
+library(sf)
+library(ggplot2)
+
+font_fam <- if (.Platform$OS.type == "windows" &&
+                file.exists("C:/Windows/Fonts/pala.ttf")) {
+  "Palatino Linotype"
+} else {
+  "serif"
+}
+
+env <- crete_load_env(include_relief = TRUE)
+data("crete_community_probs", "crete_boundary", "crete_reserves",
+     package = "esmverse")
+
+tmpl <- env$current[[1L]]
+cells <- crete_community_probs$cells
+alpine_spp <- c(
+  "Creta_orophila", "Creta_lefkensis",
+  "Creta_psiloritica", "Creta_diktiana"
+)
+alpine_stack <- do.call(c, lapply(alpine_spp, function(sp) {
+  r <- terra::rast(tmpl)
+  vals <- rep(NA_real_, terra::ncell(r))
+  vals[cells] <- crete_community_probs$present[, sp]
+  terra::values(r) <- vals
+  names(r) <- sp
+  r
+}))
+suit_alpine <- terra::app(alpine_stack, max, na.rm = TRUE)
+names(suit_alpine) <- "alpine_suitability"
+
+e_crete <- as.vector(terra::ext(env$relief))
+rel_crete <- biodiv_relief(
+  env$relief,
+  relief_style = "hypso_swiss",
+  sea_style = "coastal",
+  z_factor = 3.2,
+  shade_k = c(0.24, 0.92),
+  local_relief_radius_m = 3000,
+  n_threads = 1L
+)
+
+crete_places <- data.frame(
+  x = c(501000, 579000, 643000, 570000, 560000),
+  y = c(3910000, 3897000, 3889000, 3944000, 3856000),
+  label = c("Lefka Ori", "Mt. Psiloritis", "Mt. Dikti",
+            "Cretan Sea", "Libyan Sea"),
+  fontface = c("bold", "bold", "bold", "italic", "italic"),
+  colour = c("#111827", "#111827", "#111827", "#24476B", "#24476B"),
+  size = c(3.1, 3.1, 3.1, 2.8, 2.8),
+  stringsAsFactors = FALSE
+)
+```
+
+## 2. Transform habitat suitability into movement resistance
+
+Empirical telemetry studies show that dispersing organisms tolerate marginal matrix habitat much better than a naive linear inverse of suitability predicts (Keeley et al., 2016). `biodiv_suitability_to_resistance()` supports linear, power, threshold, and negative-exponential Keeley curves (`c = 4, 8, 16`) mapping suitability $h \in [0, 1]$ onto $[R_{\min}, R_{\max}]$.
+
+
+```r
+res_keeley <- biodiv_suitability_to_resistance(
+  suit_alpine, method = "keeley", c = 8,
+  min_res = 1, max_res = 100
+)
+res_linear <- biodiv_suitability_to_resistance(
+  suit_alpine, method = "linear",
+  min_res = 1, max_res = 100
+)
+```
+
+
+<details class="code-fold">
+<summary>Show resistance transform curves code</summary>
+
+```r
+s_grid <- seq(0, 1, length.out = 201L)
+keeley_fn <- function(s, c_val) {
+  raw <- 100 - 99 * (1 - exp(-c_val * s)) / (1 - exp(-c_val))
+  pmax(1, raw)
+}
+curve_df <- rbind(
+  data.frame(suit = s_grid, res = 100 - 99 * s_grid, curve = "Linear"),
+  data.frame(
+    suit = s_grid, res = keeley_fn(s_grid, 4), curve = "Keeley (c = 4)"
+  ),
+  data.frame(
+    suit = s_grid, res = keeley_fn(s_grid, 8), curve = "Keeley (c = 8)"
+  ),
+  data.frame(
+    suit = s_grid, res = keeley_fn(s_grid, 16), curve = "Keeley (c = 16)"
+  )
+)
+curve_df$curve <- factor(
+  curve_df$curve,
+  levels = c(
+    "Linear", "Keeley (c = 4)", "Keeley (c = 8)", "Keeley (c = 16)"
+  )
+)
+
+ggplot(curve_df, aes(suit, res, colour = curve, linetype = curve)) +
+  geom_line(linewidth = 1.05) +
+  scale_colour_manual(
+    values = c(
+      "Linear" = "#6C7A89",
+      "Keeley (c = 4)" = "#2B6A88",
+      "Keeley (c = 8)" = "#1B7837",
+      "Keeley (c = 16)" = "#C85A2B"
+    )
+  ) +
+  scale_linetype_manual(
+    values = c("dashed", "solid", "solid", "dotdash")
+  ) +
+  labs(
+    x = "Habitat suitability (h)",
+    y = "Movement resistance (R)",
+    colour = "Transform",
+    linetype = "Transform"
+  ) +
+  theme_minimal(base_size = 12.2, base_family = font_fam) +
+  theme(
+    plot.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom",
+    plot.margin = ggplot2::margin(8, 16, 8, 8)
+  )
+```
+
+</details>
+
+![Comparison of linear versus negative-exponential Keeley (c = 4, 8, 16) transformations from habitat suitability [0, 1] to movement resistance [1, 100]. Higher c values keep resistance low across moderate suitability before rising steeply in unsuitable matrix.](figures/02-connectivity-circuits-and-corridors/unnamed-chunk-3-1.svg){width=100% fig-alt="Line chart comparing four suitability-to-resistance transformation curves from suitability 0 to 1 against movement resistance 1 to 100: linear straight diagonal, Keeley c=4, Keeley c=8, and Keeley c=16."}
+
+
+<details class="code-fold">
+<summary>Show Keeley resistance map code</summary>
+
+```r
+biodiv_map_continuous(
+  res_keeley,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  place_labels = crete_places,
+  # Base R HCL Batlow approximation (Crameri et al., 2020) via fastrelief
+  palette = biodiv_palette("batlow", 100L),
+  limits = c(1, 100),
+  breaks = c(1, 25, 50, 75, 100),
+  overlay_alpha = 0.66,
+  legend_title = "Landscape resistance (Keeley c = 8; 1 = low, 100 = high)",
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+```
+
+</details>
+
+![Keeley (c = 8) landscape resistance surface for the virtual Crete alpine flora draped over 250 m SwissTopo relief using base R's HCL Batlow approximation (Crameri et al., 2020) via fastrelief. Low-resistance mountain ridges stand out in deep teal-blue while warm coastal lowlands pose high traversal cost.](figures/02-connectivity-circuits-and-corridors/unnamed-chunk-4-1.png){width=100% fig-alt="SwissTopo relief map of Crete showing Keeley c=8 movement resistance from 1 to 100 with low resistance along the Lefka Ori, Mt. Psiloritis, and Mt. Dikti ridges and high resistance in lowland basins."}
+
+## 3. Patch-graph `IIC`/`PC`/`dPC` and least-cost corridors
+
+For binary core habitat patches with areas $a_i$ inside total landscape area $A_L$, the Probability of Connectivity (`PC`; Saura & Pascual-Hortal, 2007; Saura & Rubio, 2010) integrates within-patch area and maximum product dispersal probability $p_{ij}^*$ across all patch pairs, and leave-one-out removal yields each patch's importance `dPC`:
+
+$$
+\begin{aligned}
+\mathrm{PC} &= \frac{\sum_{i=1}^{n} \sum_{j=1}^{n} a_i \, a_j \, p_{ij}^*}{A_L^2}, &
+\mathrm{dPC}_k &= 100 \times \frac{\mathrm{PC} - \mathrm{PC}_{\text{remove } k}}{\mathrm{PC}}
+\end{aligned}
+$$
+
+Here we threshold core alpine habitat (`suit_alpine >= 0.50`) and trace the least-cost dispersal corridor between Lefka Ori and Mt. Dikti using `biodiv_connectivity(method = "patch_lcp")`.
+
+
+```r
+hab_core <- (suit_alpine >= 0.50) * 1L
+reserve_pts <- suppressWarnings(sf::st_centroid(crete_reserves))
+src_west <- reserve_pts[reserve_pts$reserve_id == "PA_Lefka_Ori", ]
+tgt_east <- reserve_pts[reserve_pts$reserve_id == "PA_Dikti", ]
+
+conn_pc <- biodiv_connectivity(
+  habitat = hab_core,
+  resistance = res_keeley,
+  disp_dist_m = 25000,
+  sources = src_west,
+  targets = tgt_east,
+  method = "patch_lcp",
+  n_threads = 1L
+)
+```
+
+
+Table: Top alpine habitat patches ranked by dPC (network IIC = 0.0012, PC = 0.0012, 10 patches).
+
+| patch_id|   dPC|
+|--------:|-----:|
+|        1| 46.34|
+|        3| 39.46|
+|        8| 13.92|
+|        7|  0.79|
+|       10|  0.40|
+|        9|  0.34|
+
+
+<details class="code-fold">
+<summary>Show dPC and corridor map code</summary>
+
+```r
+corr_r <- conn_pc$corridor$raster[["corridor"]] / 1e6
+corr_plot <- terra::clamp(corr_r, lower = 0, upper = 2.0, values = TRUE)
+lcp_df <- as.data.frame(conn_pc$corridor$lcp_xy)
+
+p_corr <- biodiv_map_continuous(
+  corr_plot,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  overlay_polys = crete_reserves,
+  place_labels = NULL,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(0, 2.0),
+  breaks = seq(0, 2.0, by = 0.5),
+  overlay_alpha = 0.66,
+  legend_title = paste0(
+    "Least-cost corridor cost (10^6 cost-m, Lefka Ori to Mt. Dikti)"
+  ),
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+
+p_corr +
+  geom_path(
+    data = lcp_df, aes(x = x, y = y),
+    colour = "#111827", linewidth = 1.4, inherit.aes = FALSE
+  ) +
+  geom_path(
+    data = lcp_df, aes(x = x, y = y),
+    colour = "#F0E442", linewidth = 0.7, inherit.aes = FALSE
+  ) +
+  geom_sf(
+    data = rbind(src_west, tgt_east),
+    shape = 21, size = 3.2, stroke = 0.9,
+    fill = "#F0E442", colour = "#111827", inherit.aes = FALSE
+  ) +
+  biodiv_halo_labels(
+    crete_places, ext = e_crete, font_family = font_fam
+  ) +
+  coord_sf(
+    xlim = e_crete[1:2], ylim = e_crete[3:4], expand = FALSE
+  )
+```
+
+</details>
+
+![Least-cost cumulative corridor cost between Lefka Ori and Mt. Dikti (shaded surface) overlaid with core alpine habitat outlines and reserve centroids. Mt. Psiloritis forms the central stepping-stone bridge between west and east Crete.](figures/02-connectivity-circuits-and-corridors/unnamed-chunk-7-1.png){width=100% fig-alt="SwissTopo relief map of Crete showing least-cost corridor accumulation from Lefka Ori to Mt. Dikti passing across Mt. Psiloritis, with core habitat reserve centroids marked."}
+
+## 4. Kirchhoff circuit theory and moving-window Omniscape
+
+Least-cost paths identify a single optimal route; electrical circuit theory integrates **all** redundant movement pathways simultaneously (McRae et al., 2008). On metric projected grids, `fastcons` defines every 8-neighbour edge conductance directly from row-exact step length $d_{ij}$ (metres) and endpoint resistances $R_i, R_j$:
+
+$$
+\begin{aligned}
+g_{ij} &= \frac{2}{d_{ij} \, (R_i + R_j)}, &
+I_i &= \frac{1}{2} \left( \sum_{j \in \mathcal{N}(i)} |I_{ij}| + |I_{\mathrm{ext}, i}| \right)
+\end{aligned}
+$$
+
+Using `circuit_solver = "superposition_ic0"` shares grounded voltage solutions within each connected component (`N - 1` solves instead of `N(N - 1)/2` pairwise solves) and automatically falls back to `pairwise_jacobi` with an explicit warning if extreme resistance contrasts (`>= 1e9`) threaten preconditioned convergence. Complementarily, `method = "omniscape"` (Landau et al., 2021) computes wall-to-wall omnidirectional current density across circular moving windows; setting `compute_null = TRUE` divides cumulative current by uniform-resistance `flow_potential` so `log2(norm_current)` highlights channelised pinch-points (`> 0`) against impeded or diffuse zones (`< 0`).
+
+
+```r
+conn_circ <- biodiv_connectivity(
+  resistance = res_keeley,
+  sources = reserve_pts,
+  method = "circuit",
+  circuit_solver = "superposition_ic0",
+  n_threads = 1L
+)
+
+res_2km <- terra::aggregate(
+  res_keeley, fact = 2, fun = "mean", na.rm = TRUE
+)
+conn_omni <- biodiv_connectivity(
+  resistance = res_2km,
+  method = "omniscape",
+  radius_cells = 6L,
+  block_size = 3L,
+  compute_null = TRUE,
+  n_threads = 1L
+)
+```
+
+
+Table: Solver convergence diagnostics from Kirchhoff circuit theory and moving-window Omniscape on Crete.
+
+|Slot / Diagnostic                          |Value                                 |Description                                                             |
+|:------------------------------------------|:-------------------------------------|:-----------------------------------------------------------------------|
+|`conn_circ$circuit$all_converged`          |TRUE                                  |TRUE when every Kirchhoff solve met the relative convergence tolerance. |
+|`conn_circ$circuit$n_linear_solves`        |4                                     |Grounded superposition solves run across the five reserve terminals.    |
+|`conn_circ$circuit$max_kirchhoff_residual` |9.24e-09                              |Maximum relative current-conservation residual across all nodes.        |
+|`conn_circ$circuit$n_fallback_components`  |0                                     |Number of high-contrast components routed to pairwise Jacobi fallback.  |
+|`names(conn_omni$current)`                 |current, flow_potential, norm_current |Cumulative current, uniform-resistance flow potential, and ratio.       |
+
+<div class="esm-tabs">
+<ul class="nav nav-tabs" role="tablist">
+  <li class="nav-item" role="presentation"><button class="nav-link active" id="esmtab-02-connectivity-circuits-and-corridors-1-1-tab" data-bs-toggle="tab" data-bs-target="#esmtab-02-connectivity-circuits-and-corridors-1-1" type="button" role="tab" aria-controls="esmtab-02-connectivity-circuits-and-corridors-1-1" aria-selected="true">Kirchhoff circuit current (<code>superposition_ic0</code>)</button></li>
+  <li class="nav-item" role="presentation"><button class="nav-link" id="esmtab-02-connectivity-circuits-and-corridors-1-2-tab" data-bs-toggle="tab" data-bs-target="#esmtab-02-connectivity-circuits-and-corridors-1-2" type="button" role="tab" aria-controls="esmtab-02-connectivity-circuits-and-corridors-1-2" aria-selected="false">Omniscape null-normalised current (<code>log2</code>)</button></li>
+</ul>
+<div class="tab-content">
+<div class="tab-pane fade show active" id="esmtab-02-connectivity-circuits-and-corridors-1-1" role="tabpanel" aria-labelledby="esmtab-02-connectivity-circuits-and-corridors-1-1-tab">
+
+
+
+<details class="code-fold">
+<summary>Show circuit current map code</summary>
+
+```r
+cur_r <- conn_circ$current
+cur_vals <- terra::values(cur_r, mat = FALSE)
+cur_pos <- cur_vals[is.finite(cur_vals) & cur_vals > 0]
+cur_log <- terra::clamp(
+  terra::app(
+    cur_r,
+    fun = function(x) log10(pmax(x, stats::quantile(cur_pos, 0.05)))
+  ),
+  lower = -7, upper = 1, values = TRUE
+)
+
+p_circ <- biodiv_map_continuous(
+  cur_log,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  overlay_polys = crete_reserves,
+  place_labels = NULL,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(-7, 1),
+  breaks = c(-7, -5, -3, -1, 1),
+  overlay_alpha = 0.66,
+  legend_title = paste0(
+    "Log10 Kirchhoff circuit current density (reserve network)"
+  ),
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+
+p_circ +
+  geom_sf(
+    data = reserve_pts, shape = 21, size = 2.8, stroke = 0.8,
+    fill = "#F0E442", colour = "#111827", inherit.aes = FALSE
+  ) +
+  biodiv_halo_labels(
+    crete_places, ext = e_crete, font_family = font_fam
+  ) +
+  coord_sf(
+    xlim = e_crete[1:2], ylim = e_crete[3:4], expand = FALSE
+  )
+```
+
+</details>
+
+![Log10 pairwise Kirchhoff circuit current density linking all five synthetic Crete reserve centroids via superposition_ic0. Bright pinch-points mark narrow mountain-foothill corridors carrying concentrated movement flow.](figures/02-connectivity-circuits-and-corridors/unnamed-chunk-10-1.png){width=100% fig-alt="SwissTopo relief map of Crete displaying log10 Kirchhoff circuit current density connecting five reserve centroids, with bright warm pinch-point corridors along central mountain passes."}
+
+
+</div>
+<div class="tab-pane fade" id="esmtab-02-connectivity-circuits-and-corridors-1-2" role="tabpanel" aria-labelledby="esmtab-02-connectivity-circuits-and-corridors-1-2-tab">
+
+
+
+<details class="code-fold">
+<summary>Show Omniscape normalised current map code</summary>
+
+```r
+norm_r <- conn_omni$current[["norm_current"]]
+l2_r <- terra::app(norm_r, function(x) log2(pmax(x, 0.125)))
+l2_plot <- terra::clamp(
+  l2_r, lower = -2, upper = 2, values = TRUE
+)
+pal_div <- c(
+  "#26456E", "#4A789C", "#8DB1C4", "#DDD9CE",
+  "#E5B27A", "#D06B3B", "#8B1D2C"
+)
+
+biodiv_map_continuous(
+  l2_plot,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  overlay_polys = crete_reserves,
+  place_labels = crete_places,
+  palette = pal_div,
+  limits = c(-2, 2),
+  breaks = c(-2, -1, 0, 1, 2),
+  overlay_alpha = 0.66,
+  legend_title = paste0(
+    "Omniscape log2(norm_current) (<0 impeded, >0 channelised)"
+  ),
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+```
+
+</details>
+
+![Moving-window Omniscape log2 normalised current (log2[current / flow_potential]) across Crete at 2 km resolution. Positive warm values (> 0) reveal channelised movement bottlenecks where terrain concentrates flow above uniform-resistance expectations; negative cool values (< 0) indicate impeded movement.](figures/02-connectivity-circuits-and-corridors/unnamed-chunk-11-1.png){width=100% fig-alt="SwissTopo relief map of Crete showing diverging log2 normalised Omniscape current density centred on warm stone grey at zero, with crimson-amber channelised mountain bottlenecks and slate-blue impeded coastal areas."}
+
+
+</div>
+</div>
+</div>
+
+## References
+
+- Crameri, F., Shephard, G. E., & Heron, P. J. (2020). The misuse of colour in science communication. *Nature Communications*, 11(1), 5444. https://doi.org/10.1038/s41467-020-19160-7
+- Keeley, A. T. H., Beier, P., & Gagnon, J. W. (2016). Estimating landscape resistance from habitat suitability: effects of data source and nonlinearities. *Landscape Ecology*, 31(9), 2151-2162. https://doi.org/10.1007/s10980-016-0387-5
+- Landau, V., Shah, V., Anantharaman, R., & Hall, K. (2021). Omniscape.jl: Software to compute omnidirectional landscape connectivity. *Journal of Open Source Software*, 6(57), 2829. https://doi.org/10.21105/joss.02829
+- McRae, B. H., Dickson, B. G., Keitt, T. H., & Shah, V. B. (2008). Using circuit theory to model connectivity in ecology, evolution, and conservation. *Ecology*, 89(10), 2712-2724. https://doi.org/10.1890/07-1861.1
+- Pascual-Hortal, L., & Saura, S. (2006). Comparison and development of new graph-based landscape connectivity indices: towards the priorization of habitat patches and corridors for conservation. *Landscape Ecology*, 21(7), 959-967. https://doi.org/10.1007/s10980-006-0013-z
+- Saura, S., & Pascual-Hortal, L. (2007). A new habitat availability index to integrate connectivity in landscape conservation planning: Comparison with existing indices and application to a case study. *Landscape and Urban Planning*, 83(2-3), 91-103. https://doi.org/10.1016/j.landurbplan.2007.03.005
+- Saura, S., & Rubio, L. (2010). A common currency for the different ways in which patches and links can contribute to habitat availability and connectivity in the landscape. *Ecography*, 33(3), 523-537. https://doi.org/10.1111/j.1600-0587.2009.05760.x

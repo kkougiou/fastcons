@@ -1,0 +1,60 @@
+Package: fastcons
+Title: Fast Landscape Connectivity, Climate Velocity, IUCN and EDGE2
+Version: 1.3.1
+Authors@R:
+    person("Konstantinos", "Kougioumoutzis",
+           email = "kkougiou@aua.gr",
+           role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0002-6938-3025"))
+URL: https://github.com/kkougiou/fastcons,
+    https://kkougiou.github.io/fastcons
+BugReports: https://github.com/kkougiou/fastcons/issues
+Depends:
+    R (>= 4.4.0)
+SystemRequirements: C++17
+Description: Compiled C++17 and optional OpenMP conservation planning and
+    landscape connectivity engines for 'terra' and 'sf' workflows. Computes Saura and Pascual-Hortal
+    (2007) patch-network Integral Index of Connectivity (IIC), Probability of
+    Connectivity (PC), and leave-one-out patch importance (dPC), 8-neighbour
+    binary-heap Dijkstra least-cost corridors, electrical circuit-theory
+    effective resistance and node current density (McRae et al., 2008),
+    'Omniscape.jl'-polarity moving-window omnidirectional current (Landau et
+    al., 2021), Keeley et al. (2016) habitat-suitability-to-resistance curves,
+    gradient-based ('gVoCC') and exact climate-analogue ('dVoCC') climate
+    velocity, preliminary conditional IUCN Red List Criterion B (EOO, AOO, and
+    location proxies) and projected suitability-reduction screening bands,
+    full-phylogeny Fair-Proportion ED, EDGE1 (Isaac et al., 2007) and modern
+    EDGE2 (Gumbs et al., 2023) with spatial bitset summation, Zonation-style
+    Core-Area (CAZ) and Additive Benefit Function (ABF) complementarity
+    prioritization with phylogenetic branch bitsets and 'prioritizr' export
+    bundles, and composite climate-biodiversity refugia indices.
+License: GPL-3
+Copyright: file inst/COPYRIGHTS
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+LinkingTo: Rcpp
+Imports:
+    fastbiodiv (>= 2.3.0),
+    Rcpp (>= 1.0.0),
+    terra (>= 1.7-23),
+    sf (>= 1.0-0),
+    ape (>= 5.0),
+    grDevices,
+    stats,
+    utils
+Suggests:
+    fastrelief (>= 2.2.0),
+    prioritizr,
+    ggplot2 (>= 3.4.0),
+    Matrix,
+    igraph,
+    testthat (>= 3.0.0),
+    knitr,
+    rmarkdown
+VignetteBuilder: knitr
+Config/Needs/website: kkougiou/esmversetemplate, esmverse, fastrelief,
+    fastbiodiv, ggplot2, patchwork, ragg, svglite, quarto, knitr
+Config/testthat/edition: 3
+NeedsCompilation: yes
+Config/roxygen2/version: 8.1.1
+RoxygenNote: 7.3.3

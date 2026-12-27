@@ -1,0 +1,82 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='640.80pt' height='309.60pt' viewBox='0 0 640.80 309.60'>
+<g class='svglite'>
+<defs>
+  <style type='text/css'><![CDATA[
+    .svglite line, .svglite polyline, .svglite polygon, .svglite path, .svglite rect, .svglite circle {
+      fill: none;
+      stroke: #000000;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-miterlimit: 10.00;
+    }
+    .svglite text {
+      white-space: pre;
+    }
+    .svglite g.glyphgroup path {
+      fill: inherit;
+      stroke: none;
+    }
+  ]]></style>
+</defs>
+<rect width='100%' height='100%' style='stroke: none; fill: #FFFFFF;'/>
+<defs>
+  <clipPath id='cpMC4wMHw2NDAuODB8MC4wMHwzMDkuNjA='>
+    <rect x='0.00' y='0.00' width='640.80' height='309.60' />
+  </clipPath>
+</defs>
+<g clip-path='url(#cpMC4wMHw2NDAuODB8MC4wMHwzMDkuNjA=)'>
+<rect x='0.00' y='0.00' width='640.80' height='309.60' style='stroke-width: 1.14; stroke: none; fill: #FFFFFF;' />
+<rect x='211.00' y='40.99' width='411.87' height='222.83' style='stroke-width: 1.14; stroke: none; fill: #FFFFFF;' />
+<polyline points='216.37,263.82 216.37,40.99 ' style='stroke-width: 0.96; stroke: #DCE6E2; stroke-linecap: butt;' />
+<polyline points='252.68,263.82 252.68,40.99 ' style='stroke-width: 0.96; stroke: #DCE6E2; stroke-linecap: butt;' />
+<polyline points='292.46,263.82 292.46,40.99 ' style='stroke-width: 0.96; stroke: #DCE6E2; stroke-linecap: butt;' />
+<polyline points='328.76,263.82 328.76,40.99 ' style='stroke-width: 0.96; stroke: #DCE6E2; stroke-linecap: butt;' />
+<polyline points='368.55,263.82 368.55,40.99 ' style='stroke-width: 0.96; stroke: #DCE6E2; stroke-linecap: butt;' />
+<polyline points='404.85,263.82 404.85,40.99 ' style='stroke-width: 0.96; stroke: #DCE6E2; stroke-linecap: butt;' />
+<rect x='209.00' y='204.54' width='419.39' height='40.89' style='stroke-width: 1.14; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #F6F5F0;' />
+<rect x='209.00' y='122.76' width='419.39' height='40.89' style='stroke-width: 1.14; stroke: none; stroke-linecap: butt; stroke-linejoin: miter; fill: #F6F5F0;' />
+<line x1='216.37' y1='263.82' x2='216.37' y2='40.99' style='stroke-width: 1.28; stroke: #6E7F7B; stroke-dasharray: 6.83,6.83; stroke-linecap: butt;' />
+<line x1='396.81' y1='102.32' x2='364.92' y2='102.32' style='stroke-width: 4.05; stroke: #1D5B53; stroke-opacity: 0.80; stroke-linecap: butt;' />
+<line x1='274.91' y1='224.98' x2='275.86' y2='224.98' style='stroke-width: 4.05; stroke: #1D5B53; stroke-opacity: 0.80; stroke-linecap: butt;' />
+<circle cx='396.81' cy='102.32' r='5.01' style='stroke-width: 1.70; stroke: #1D5B53; fill: #FFFFFF;' />
+<circle cx='325.28' cy='143.21' r='5.01' style='stroke-width: 1.70; stroke: #1D5B53; fill: #FFFFFF;' />
+<circle cx='315.19' cy='184.09' r='5.01' style='stroke-width: 1.70; stroke: #1D5B53; fill: #FFFFFF;' />
+<circle cx='274.91' cy='224.98' r='5.01' style='stroke-width: 1.70; stroke: #1D5B53; fill: #FFFFFF;' />
+<circle cx='364.92' cy='102.32' r='5.01' style='stroke-width: 1.70; stroke: #1D5B53; fill: #1D5B53;' />
+<circle cx='275.86' cy='224.98' r='5.01' style='stroke-width: 1.70; stroke: #1D5B53; fill: #1D5B53;' />
+<polygon points='406.84,108.82 457.44,108.82 457.36,108.82 457.66,108.80 457.96,108.74 458.24,108.64 458.50,108.49 458.73,108.30 458.93,108.07 459.09,107.82 459.21,107.54 459.28,107.25 459.30,106.95 459.30,106.95 459.30,97.69 459.30,97.69 459.28,97.39 459.21,97.10 459.09,96.82 458.93,96.57 458.73,96.34 458.50,96.15 458.24,96.00 457.96,95.90 457.66,95.84 457.44,95.82 406.84,95.82 407.06,95.84 406.76,95.82 406.46,95.86 406.17,95.94 405.90,96.07 405.65,96.24 405.44,96.45 405.26,96.69 405.12,96.96 405.02,97.24 404.97,97.54 404.97,97.69 404.97,106.95 404.97,106.80 404.97,107.10 405.02,107.40 405.12,107.68 405.26,107.95 405.44,108.19 405.65,108.40 405.90,108.57 406.17,108.70 406.46,108.78 406.76,108.82 ' style='stroke-width: 0.00; stroke: none; fill: #FFFFFF;' />
+<text x='405.96' y='105.90' style='font-size: 10.39px; font-weight: bold;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='52.34px' lengthAdjust='spacingAndGlyphs'>235x / 89.6x</text>
+<polygon points='335.31,149.70 378.52,149.70 378.44,149.70 378.74,149.69 379.04,149.63 379.32,149.52 379.58,149.37 379.81,149.18 380.01,148.96 380.17,148.70 380.29,148.43 380.36,148.14 380.39,147.84 380.39,147.84 380.39,138.58 380.39,138.58 380.36,138.28 380.29,137.99 380.17,137.71 380.01,137.46 379.81,137.23 379.58,137.04 379.32,136.89 379.04,136.78 378.74,136.72 378.52,136.71 335.31,136.71 335.53,136.72 335.23,136.71 334.94,136.75 334.65,136.83 334.37,136.96 334.13,137.13 333.91,137.34 333.73,137.58 333.59,137.85 333.49,138.13 333.45,138.43 333.44,138.58 333.44,147.84 333.45,147.69 333.45,147.99 333.49,148.28 333.59,148.57 333.73,148.83 333.91,149.08 334.13,149.28 334.37,149.45 334.65,149.58 334.94,149.67 335.23,149.70 ' style='stroke-width: 0.00; stroke: none; fill: #F6F5F0;' />
+<text x='334.44' y='146.78' style='font-size: 10.39px; font-weight: bold;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='44.95px' lengthAdjust='spacingAndGlyphs'>27.0x (1T)</text>
+<polygon points='325.22,190.59 368.43,190.59 368.35,190.59 368.65,190.58 368.95,190.52 369.23,190.41 369.49,190.26 369.72,190.07 369.92,189.84 370.08,189.59 370.20,189.31 370.27,189.02 370.30,188.72 370.30,188.72 370.30,179.46 370.30,179.46 370.27,179.16 370.20,178.87 370.08,178.60 369.92,178.34 369.72,178.12 369.49,177.93 369.23,177.78 368.95,177.67 368.65,177.61 368.43,177.60 325.22,177.60 325.44,177.61 325.14,177.60 324.84,177.63 324.55,177.72 324.28,177.85 324.04,178.02 323.82,178.22 323.64,178.47 323.50,178.73 323.40,179.02 323.35,179.31 323.35,179.46 323.35,188.72 323.35,188.57 323.35,188.87 323.40,189.17 323.50,189.45 323.64,189.72 323.82,189.96 324.04,190.17 324.28,190.34 324.55,190.47 324.84,190.55 325.14,190.59 ' style='stroke-width: 0.00; stroke: none; fill: #FFFFFF;' />
+<text x='324.35' y='187.67' style='font-size: 10.39px; font-weight: bold;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='44.95px' lengthAdjust='spacingAndGlyphs'>19.9x (1T)</text>
+<polygon points='285.88,231.48 339.08,231.48 339.00,231.48 339.30,231.46 339.60,231.40 339.88,231.30 340.14,231.15 340.37,230.96 340.57,230.73 340.73,230.48 340.85,230.20 340.92,229.91 340.95,229.61 340.95,229.61 340.95,220.35 340.95,220.35 340.92,220.05 340.85,219.76 340.73,219.48 340.57,219.23 340.37,219.00 340.14,218.81 339.88,218.66 339.60,218.56 339.30,218.50 339.08,218.48 285.88,218.48 286.11,218.50 285.81,218.48 285.51,218.52 285.22,218.60 284.95,218.73 284.70,218.90 284.49,219.11 284.30,219.35 284.16,219.62 284.07,219.90 284.02,220.20 284.01,220.35 284.01,229.61 284.02,229.46 284.02,229.76 284.07,230.06 284.16,230.34 284.30,230.61 284.49,230.85 284.70,231.06 284.95,231.23 285.22,231.36 285.51,231.44 285.81,231.48 ' style='stroke-width: 0.00; stroke: none; fill: #F6F5F0;' />
+<text x='285.01' y='228.55' style='font-size: 10.39px; font-weight: bold;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='54.94px' lengthAdjust='spacingAndGlyphs'>5.88x / 6.05x</text>
+<text x='478.66' y='105.71' style='font-size: 9.82px; font-style: italic;fill: #3A504C; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='123.73px' lengthAdjust='spacingAndGlyphs'>Spearman rho = 0.953; 1T==8T</text>
+<text x='478.66' y='146.59' style='font-size: 9.82px; font-style: italic;fill: #3A504C; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='128.89px' lengthAdjust='spacingAndGlyphs'>max rel err &lt;= 1.46e-13; 1T==2T</text>
+<text x='478.66' y='187.48' style='font-size: 9.82px; font-style: italic;fill: #3A504C; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='112.36px' lengthAdjust='spacingAndGlyphs'>max|ED/EDGE diff| = 0.00</text>
+<text x='478.66' y='228.37' style='font-size: 9.82px; font-style: italic;fill: #3A504C; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='155.80px' lengthAdjust='spacingAndGlyphs'>max|Sum_EDGE diff| = 0.00; 1T==8T</text>
+<text x='478.66' y='77.79' style='font-size: 10.24px; font-weight: bold;fill: #1D5B53; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='88.89px' lengthAdjust='spacingAndGlyphs'>Verified agreement</text>
+<text x='205.71' y='98.94' text-anchor='end' style='font-size: 10.30px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='132.05px' lengthAdjust='spacingAndGlyphs'>CAZ prioritisation (500 sites)</text>
+<text x='205.71' y='112.79' text-anchor='end' style='font-size: 10.30px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='199.73px' lengthAdjust='spacingAndGlyphs'>vs. phylospatial::ps_prioritize | Task output</text>
+<text x='205.71' y='139.83' text-anchor='end' style='font-size: 10.30px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='175.08px' lengthAdjust='spacingAndGlyphs'>Kirchhoff circuit (1,024 cells, 60 nodes)</text>
+<text x='205.71' y='153.67' text-anchor='end' style='font-size: 10.30px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='175.50px' lengthAdjust='spacingAndGlyphs'>superposition IC(0) vs. pairwise Jacobi</text>
+<text x='205.71' y='180.72' text-anchor='end' style='font-size: 10.30px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='138.61px' lengthAdjust='spacingAndGlyphs'>Full-tree ED + EDGE (500 tips)</text>
+<text x='205.71' y='194.56' text-anchor='end' style='font-size: 10.30px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='173.42px' lengthAdjust='spacingAndGlyphs'>vs. phyloregion::EDGE + evol_distinct</text>
+<text x='205.71' y='221.60' text-anchor='end' style='font-size: 10.30px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='174.48px' lengthAdjust='spacingAndGlyphs'>Spatial Sum_EDGE (500 tips, 10k x 80)</text>
+<text x='205.71' y='235.45' text-anchor='end' style='font-size: 10.30px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='145.58px' lengthAdjust='spacingAndGlyphs'>vs. phyloregion::EDGE + Matrix</text>
+<text x='216.37' y='276.27' text-anchor='middle' style='font-size: 10.40px;fill: #243936; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='10.56px' lengthAdjust='spacingAndGlyphs'>1x</text>
+<text x='252.68' y='276.27' text-anchor='middle' style='font-size: 10.40px;fill: #243936; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='10.56px' lengthAdjust='spacingAndGlyphs'>3x</text>
+<text x='292.46' y='276.27' text-anchor='middle' style='font-size: 10.40px;fill: #243936; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='15.77px' lengthAdjust='spacingAndGlyphs'>10x</text>
+<text x='328.76' y='276.27' text-anchor='middle' style='font-size: 10.40px;fill: #243936; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='15.77px' lengthAdjust='spacingAndGlyphs'>30x</text>
+<text x='368.55' y='276.27' text-anchor='middle' style='font-size: 10.40px;fill: #243936; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='20.97px' lengthAdjust='spacingAndGlyphs'>100x</text>
+<text x='404.85' y='276.27' text-anchor='middle' style='font-size: 10.40px;fill: #243936; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='20.97px' lengthAdjust='spacingAndGlyphs'>300x</text>
+<text x='416.93' y='296.60' text-anchor='middle' style='font-size: 10.80px; font-weight: bold;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='403.45px' lengthAdjust='spacingAndGlyphs'>Measured speedup relative to 1T peer or pairwise baseline (log scale; &gt; 1x = faster)</text>
+<circle cx='219.64' cy='16.61' r='5.01' style='stroke-width: 1.70; stroke: #1D5B53; fill: #FFFFFF;' />
+<circle cx='308.22' cy='16.61' r='5.01' style='stroke-width: 1.70; stroke: #1D5B53; fill: #1D5B53;' />
+<text x='234.16' y='20.22' style='font-size: 10.50px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='59.55px' lengthAdjust='spacingAndGlyphs'>1 thread (1T)</text>
+<text x='322.74' y='20.22' style='font-size: 10.50px;fill: #12201E; font-family: "Palatino Linotype", "TeX Gyre Pagella", "Palatino", Georgia, serif;' textLength='64.00px' lengthAdjust='spacingAndGlyphs'>8 threads (8T)</text>
+</g>
+</g>
+</svg>

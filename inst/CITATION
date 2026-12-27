@@ -1,0 +1,19 @@
+bibentry(
+  bibtype = "Manual",
+  header  = "To cite fastcons in publications, please use:",
+  title   = "fastcons: Fast Landscape Connectivity, Climate Velocity, IUCN and EDGE2",
+  author  = person("Konstantinos", "Kougioumoutzis", email = "kkougiou@aua.gr",
+                   comment = c(ORCID = "0000-0002-6938-3025")),
+  year    = "2026",
+  note    = paste("R package version", meta$Version),
+  url     = "https://github.com/kkougiou/fastcons",
+  footer  = paste(
+    "Please cite the upstream software and methods used in your analysis.",
+    "Connectivity references include Pascual-Hortal & Saura (2006), Saura & Pascual-Hortal (2007),",
+    "Saura & Rubio (2010), Circuitscape (McRae et al., 2008), Omniscape (Landau et al., 2021), and Keeley et al. (2016).",
+    "Climate velocity references include Loarie et al. (2009), Burrows et al. (2011), Hamann et al. (2015),",
+    "and VoCC (Garc\u00eda Molinos et al., 2019). For range screening, see the IUCN Red List Guidelines, version 16.",
+    "For conservation prioritisation and refugia, see Isaac et al. (2007), Gumbs et al. (2023),",
+    "Moilanen et al. (2005), Moilanen (2007), Hanson et al. (2025), Keppel et al. (2012), and Michalak et al. (2018)."
+  )
+)

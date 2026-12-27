@@ -1,0 +1,52 @@
+Third-Party Notices and Attributions (`fastcons`)
+
+1. Embedded Webfonts (`man/figures/fastcons_architecture.svg`)
+   `man/figures/fastcons_architecture.svg` is a website/README documentation
+   diagram excluded from the CRAN source tarball via `.Rbuildignore`. It embeds
+   subsetted WOFF2 (`font/woff2`) webfont data for consistent cross-platform
+   rendering of the workflow schematic:
+
+   a) TeX Gyre Pagella (embedded as `FconsSerif`, Regular/Bold/Italic)
+      Copyright 2006-2018 for TeX Gyre extensions by B. Jackowski, J. M. Nowacki,
+      et al. (on behalf of TeX Users Groups / GUST). Vietnamese characters were
+      added by Han The Thanh.
+      Licensed under the GUST Font License 1.0 (GFL):
+      https://www.gust.org.pl/fonts/licenses/GUST-FONT-LICENSE.txt
+
+   b) Inconsolata (embedded as `FconsMono`, Regular)
+      Copyright 2006 The Inconsolata Project Authors
+      (https://github.com/cyrealtype/Inconsolata).
+      Licensed under the SIL Open Font License 1.1 (OFL-1.1; no Reserved Font
+      Name declared in the embedded font name record):
+      https://openfontlicense.org/
+
+2. Colour Schemes and Palettes (Website Articles)
+   a) Base R HCL Batlow Approximation (Website Articles 1 and 2 via
+      `fastrelief::biodiv_palette("batlow")`):
+      Generated at runtime via base R `grDevices::hcl.colors(n, palette = "Batlow")`
+      (an HCL-space approximation of Fabio Crameri's Batlow scheme, distinct from
+      `scico`'s 256-stop RGB table). Conceptual credit: Crameri, F., Shephard,
+      G. E., & Heron, P. J. (2020), *Nature Communications*, 11(1), 5444.
+
+   b) Original ESM-verse Palettes (`fastrelief::biodiv_palette("spectral_diverging")`
+      and custom ramps in `vignettes/fastcons.Rmd` and website articles):
+      Authored directly for the ESM-verse under GNU GPL v3.0 only
+      (`GPL-3.0-only`).
+
+3. Example Topography Data (Website Articles & README)
+   The Crete examples use modified 250 m relief from `esmverse::crete_load_env()`.
+
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90.
+
+GPL-3 covers the package code. The Copernicus licence governs the elevation data and their derivatives. If you grant others the right to distribute the original or modified data or communicate them to the public, you must bind them to Article 6(a)–(d), including the applicable source and liability notices and the prohibition on implying official endorsement.
+
+Copernicus WorldDEM™-90 licence, Article 6(b), 6(c) and 6(e), page 20
+https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf#page=20
+
+   Rendered website figures show
+   derived cartographic illustrations only; no raw DEM is redistributed in
+   `fastcons`. All species occurrences, community probabilities, phylogenies,
+   IUCN status tables, climate scenarios, and reserve polygons used in examples
+   and website articles are simulated teaching fixtures.

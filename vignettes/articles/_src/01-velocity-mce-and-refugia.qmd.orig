@@ -1,0 +1,641 @@
+---
+title: "1. Climate velocity, minimum exposure, and functional refugia"
+format: html
+---
+
+::: {.callout-note}
+## Virtual Crete Flora teaching dataset
+All species ranges (`Creta_orophila`, `Creta_samariae`, `Creta_psiloritica`, and the other nine `Creta_*` taxa), community probabilities, climate projections, and reserve polygons used in this guide are **virtual (simulated)** teaching datasets built on 250 m Crete topography (`EPSG:2100`, Greek Grid). They are not real Cretan endemic plants or real Natura 2000 boundaries.
+
+**Crete elevation data**
+
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90.
+
+GPL-3 covers the package code. The Copernicus licence governs the elevation data and their derivatives. If you grant others the right to distribute the original or modified data or communicate them to the public, you must bind them to Article 6(a)–(d), including the applicable source and liability notices and the prohibition on implying official endorsement.
+:::
+
+Climate exposure varies sharply across rugged mountain islands: flat coastal plains force isotherms to shift rapidly, whereas steep slopes compress climates closely together yet leave summit flora stranded once warming exceeds the highest ridge. This guide walks through all ten climate-velocity, stability, and refugia workflows in `fastcons`:
+
+1. **Gradient and climate-analogue velocity:** `biodiv_climate_velocity()` (`gVoCC` and bidirectional `dVoCC`) and multivariate `biodiv_multidim_velocity()`.
+2. **Barrier-routed exposure paths:** Minimum Cumulative Exposure (`biodiv_mce()`) and Minimum Exposure Distance (`biodiv_med()`).
+3. **Multi-slice stability and reserve retention:** `biodiv_climate_stability()` and shrinkage-guarded polygon representativeness (`biodiv_climate_rep()`).
+4. **Biotic velocity and functional refugia:** pixel and distribution `biodiv_biotic_velocity()`, `biodiv_biotic_refugia()`, dispersal-sensitivity `biodiv_functional_refugia()`, and composite `biodiv_refugia_index()`.
+
+## 1. Load Crete climate layers and build the SwissTopo relief base
+
+One call to `esmverse::crete_load_env(include_relief = TRUE)` loads the aligned 1 km baseline climate surfaces, four future CMIP6 scenarios, and the 250 m Copernicus WorldDEM™-90 elevation raster (`env$relief`).
+
+```{r}
+library(fastcons)
+library(fastrelief)
+library(esmverse)
+library(terra)
+library(sf)
+library(ggplot2)
+library(patchwork)
+
+font_fam <- if (.Platform$OS.type == "windows" &&
+                file.exists("C:/Windows/Fonts/pala.ttf")) {
+  "Palatino Linotype"
+} else {
+  "serif"
+}
+
+env <- crete_load_env(include_relief = TRUE)
+data("crete_community_probs", "crete_boundary", "crete_reserves",
+     package = "esmverse")
+```
+
+Next, we rebuild the baseline and `SSP585` community suitability rasters, resample the 250 m DEM to 1 km for elevational shift tracking, and precompute the SwissTopo/Imhof Crete relief base (`rel_crete`) once for every map below.
+
+```{r}
+mk_comm <- function(mat, tmpl, cells) {
+  do.call(c, lapply(seq_len(ncol(mat)), function(j) {
+    r <- terra::rast(tmpl)
+    vals <- rep(NA_real_, terra::ncell(r))
+    vals[cells] <- mat[, j]
+    terra::values(r) <- vals
+    names(r) <- colnames(mat)[j]
+    r
+  }))
+}
+
+tmpl <- env$current[[1L]]
+cells <- crete_community_probs$cells
+cur_prob <- mk_comm(crete_community_probs$present, tmpl, cells)
+fut_prob <- mk_comm(crete_community_probs$future_ssp585, tmpl, cells)
+cur_bin <- (cur_prob >= 0.45) * 1L
+fut_bin <- (fut_prob >= 0.45) * 1L
+elev_1km <- terra::resample(env$relief, tmpl, method = "bilinear")
+
+e_crete <- as.vector(terra::ext(env$relief))
+rel_crete <- biodiv_relief(
+  env$relief,
+  relief_style = "hypso_swiss",
+  sea_style = "coastal",
+  z_factor = 3.2,
+  shade_k = c(0.24, 0.92),
+  local_relief_radius_m = 3000,
+  n_threads = 1L
+)
+
+crete_places <- data.frame(
+  x = c(501000, 579000, 643000, 570000, 560000),
+  y = c(3910000, 3897000, 3889000, 3944000, 3856000),
+  label = c("Lefka Ori", "Mt. Psiloritis", "Mt. Dikti",
+            "Cretan Sea", "Libyan Sea"),
+  fontface = c("bold", "bold", "bold", "italic", "italic"),
+  colour = c("#111827", "#111827", "#111827", "#24476B", "#24476B"),
+  size = c(3.1, 3.1, 3.1, 2.8, 2.8),
+  stringsAsFactors = FALSE
+)
+```
+
+## 2. Gradient, analogue, and multivariate climate velocity
+
+Gradient velocity (`gVoCC`; Loarie et al., 2009) divides local temporal warming by local spatial slope, while distance-based analogue velocity (`dVoCC`; Hamann et al., 2015) searches the landscape for the nearest matching future climate cell:
+
+$$
+\begin{aligned}
+v_g &= \frac{|\Delta T / \Delta t|}{\|\nabla T\|}, &
+v_d(i) &= \frac{\min_{j \in \mathcal{A}(i)} d(i, j)}{\Delta t}
+\end{aligned}
+$$
+
+where $\mathcal{A}(i)$ is the set of future analogue cells matching baseline cell $i$ within tolerance `tol`. Passing aligned multi-variable stacks to `biodiv_multidim_velocity()` evaluates standardised Euclidean climate analogues across temperature, precipitation, and aridity simultaneously.
+
+```{r}
+t_cur <- env$current[["temp"]]
+t_fut <- env$scenarios$gcm1_ssp585[["temp"]]
+c_cur <- env$current[[c("temp", "prec", "aridity")]]
+c_fut <- env$scenarios$gcm1_ssp585[[c("temp", "prec", "aridity")]]
+
+gvocc <- biodiv_climate_velocity(
+  t_cur, t_fut,
+  method = "gradient", dt_yr = 70, n_threads = 1L
+)
+dvocc <- biodiv_climate_velocity(
+  t_cur, t_fut,
+  method = "analogue", direction = "both",
+  dt_yr = 70, n_threads = 1L
+)
+mv_vel <- biodiv_multidim_velocity(
+  c_cur, c_fut,
+  elapsed_years = 70, method = "analogue",
+  direction = "forward", n_threads = 1L
+)
+```
+
+```{r}
+#| echo: false
+#| results: asis
+tbl_vel <- data.frame(
+  Metric = c(
+    "Gradient velocity (`gVoCC`)",
+    "Forward thermal analogue (`dVoCC`)",
+    "Backward thermal analogue (`dVoCC`)",
+    "3-variable analogue (`biodiv_multidim_velocity`)"
+  ),
+  `Median (km/yr)` = c(
+    stats::median(terra::values(gvocc$raster$velocity_km_yr, mat = FALSE),
+                  na.rm = TRUE),
+    stats::median(terra::values(dvocc$raster$fwd_velocity_km_yr, mat = FALSE),
+                  na.rm = TRUE),
+    stats::median(terra::values(dvocc$raster$bwd_velocity_km_yr, mat = FALSE),
+                  na.rm = TRUE),
+    stats::median(terra::values(mv_vel$raster$velocity_km_yr, mat = FALSE),
+                  na.rm = TRUE)
+  ),
+  `No-analogue (%)` = c(
+    0.0,
+    unname(dvocc$no_analogue_pct["forward"]),
+    unname(dvocc$no_analogue_pct["backward"]),
+    unname(mv_vel$no_analog_pct["forward"])
+  ),
+  Description = c(
+    "Local thermal shift divided by spatial temperature gradient.",
+    "Nearest future cell matching baseline temperature (summits lost).",
+    "Nearest baseline source matching future temperature (coastal novelty).",
+    "Standardised 3-variable (temp, prec, aridity) analogue search."
+  ),
+  check.names = FALSE
+)
+knitr::kable(
+  tbl_vel,
+  digits = 2,
+  caption = "Comparison of gradient, thermal analogue, and multivariate climate velocities on Crete under SSP585 (70-year horizon)."
+)
+```
+
+::: {.panel-tabset}
+
+### Gradient velocity (`gVoCC`)
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show gVoCC map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "Gradient thermal climate velocity (gVoCC, km/yr, capped at the 95th percentile) under SSP585 over 70 years draped over 250 m SwissTopo Crete relief. Steep slopes of Lefka Ori, Mt. Psiloritis, and Mt. Dikti maintain low velocities."
+#| fig-alt: "SwissTopo relief map of Crete displaying gradient climate velocity in km per year under SSP585 with low blue-teal velocities on steep mountain flanks and high amber-crimson velocities in flat Messara and coastal basins."
+gv_r <- gvocc$raster[["velocity_km_yr"]]
+gv_plot <- terra::clamp(gv_r, lower = 0, upper = 0.60, values = TRUE)
+
+biodiv_map_continuous(
+  gv_plot,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  place_labels = crete_places,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(0, 0.60),
+  breaks = seq(0, 0.60, by = 0.15),
+  overlay_alpha = 0.66,
+  legend_title = "Gradient climate velocity gVoCC (km/yr, capped at 0.6)",
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+```
+
+### Forward analogue (`dVoCC`) & no-analogue summits
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show forward dVoCC map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "Forward thermal climate-analogue velocity (dVoCC, km/yr) under SSP585 over 70 years. High-elevation summit cells whose baseline temperatures vanish from Crete are masked distinctly in neutral grey (#CFCFCF)."
+#| fig-alt: "SwissTopo relief map of Crete showing forward thermal analogue velocity in km per year with disappearing alpine summit climates highlighted in neutral light grey over Lefka Ori and Mt. Psiloritis."
+dv_r <- dvocc$raster[["fwd_velocity_km_yr"]]
+dv_noan <- dvocc$raster[["fwd_no_analogue"]] == 1
+dv_plot <- terra::clamp(dv_r, lower = 0, upper = 0.35, values = TRUE)
+dv_plot[dv_noan] <- NA_real_
+noan_df <- terra::as.data.frame(dv_noan, xy = TRUE, na.rm = TRUE)
+noan_df <- noan_df[noan_df[[3L]] == 1, , drop = FALSE]
+
+p_dv <- biodiv_map_continuous(
+  dv_plot,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  place_labels = NULL,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(0, 0.35),
+  breaks = c(0, 0.1, 0.2, 0.3),
+  overlay_alpha = 0.66,
+  legend_title = paste0(
+    "Forward analogue velocity (km/yr; grey = no analogue)"
+  ),
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+
+if (nrow(noan_df) > 0L) {
+  p_dv <- p_dv + geom_tile(
+    data = noan_df, aes(x = x, y = y),
+    fill = "#CFCFCF", alpha = 0.80, colour = NA, inherit.aes = FALSE
+  )
+}
+p_dv +
+  biodiv_halo_labels(
+    crete_places, ext = e_crete, font_family = font_fam
+  ) +
+  coord_sf(
+    xlim = e_crete[1:2], ylim = e_crete[3:4], expand = FALSE
+  )
+```
+
+### 3-variable analogue (`biodiv_multidim_velocity`)
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show multivariate velocity map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "Standardised 3-variable (temperature, precipitation, aridity) forward analogue velocity on Crete under SSP585. Matching three climate axes simultaneously increases tracking distances and expands grey no-analogue terrain."
+#| fig-alt: "SwissTopo relief map of Crete displaying three-variable multivariate climate analogue velocity in km per year with neutral grey no-analogue cells across high massifs and dry coastal pockets."
+mv_r <- mv_vel$raster[["velocity_km_yr"]]
+mv_noan <- mv_vel$raster[["no_analogue"]] == 1
+mv_plot <- terra::clamp(mv_r, lower = 0, upper = 0.90, values = TRUE)
+mv_plot[mv_noan] <- NA_real_
+mv_noan_df <- terra::as.data.frame(mv_noan, xy = TRUE, na.rm = TRUE)
+mv_noan_df <- mv_noan_df[mv_noan_df[[3L]] == 1, , drop = FALSE]
+
+p_mv <- biodiv_map_continuous(
+  mv_plot,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  place_labels = NULL,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(0, 0.90),
+  breaks = c(0, 0.3, 0.6, 0.9),
+  overlay_alpha = 0.66,
+  legend_title = paste0(
+    "3-variable analogue velocity (km/yr; grey = no analogue)"
+  ),
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+
+if (nrow(mv_noan_df) > 0L) {
+  p_mv <- p_mv + geom_tile(
+    data = mv_noan_df, aes(x = x, y = y),
+    fill = "#CFCFCF", alpha = 0.80, colour = NA, inherit.aes = FALSE
+  )
+}
+p_mv +
+  biodiv_halo_labels(
+    crete_places, ext = e_crete, font_family = font_fam
+  ) +
+  coord_sf(
+    xlim = e_crete[1:2], ylim = e_crete[3:4], expand = FALSE
+  )
+```
+
+:::
+
+## 3. Barrier-routed minimum climate exposure (MCE and MED)
+
+Straight-line analogue velocity ignores intervening hot valleys and marine straits. `biodiv_mce()` and `biodiv_med()` route climate-tracking paths strictly across passable terrain via C++17 Dijkstra (Dobrowski & Parks, 2016), recording both cumulative thermal exposure (`mce`) and physical path distance (`med_km`).
+
+```{r}
+mce_res <- biodiv_mce(
+  t_cur, t_fut,
+  dt_yr = 70, n_bins = 12L, n_threads = 1L
+)
+med_res <- biodiv_med(
+  t_cur, t_fut,
+  dt_yr = 70, n_bins = 12L, n_threads = 1L
+)
+```
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show stacked MCE and MED maps code"
+#| fig-width: 7.8
+#| fig-height: 7.9
+#| fig-cap: "Top (a): Minimum Cumulative Exposure (MCE) along least-exposure terrestrial paths under SSP585. Bottom (b): Minimum Exposure Distance (MED, km) measuring the geographic length of those same barrier-routed paths across Crete."
+#| fig-alt: "Two vertically stacked SwissTopo relief maps of Crete comparing Minimum Cumulative Exposure on top and Minimum Exposure Distance in km on the bottom, showing higher exposure and longer detours for lowland basins routing toward the three central massifs."
+mce_r <- mce_res$raster[["mce"]]
+p_mce <- biodiv_map_continuous(
+  terra::clamp(mce_r, lower = 0, upper = 26, values = TRUE),
+  relief = rel_crete,
+  boundary = crete_boundary,
+  place_labels = crete_places,
+  # Base R HCL Batlow approximation (Crameri et al., 2020) via fastrelief
+  palette = biodiv_palette("batlow", 100L),
+  limits = c(0, 26),
+  breaks = c(0, 5, 10, 15, 20, 25),
+  overlay_alpha = 0.66,
+  legend_title = "(a) Minimum Cumulative Exposure (MCE, capped at 26)",
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+
+med_r <- med_res$raster[["med_km"]]
+p_med <- biodiv_map_continuous(
+  terra::clamp(med_r, lower = 0, upper = 35, values = TRUE),
+  relief = rel_crete,
+  boundary = crete_boundary,
+  place_labels = crete_places,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(0, 35),
+  breaks = seq(0, 35, by = 7),
+  overlay_alpha = 0.66,
+  legend_title = "(b) Minimum Exposure Distance (MED, km, capped at 35)",
+  scalebar = FALSE,
+  north_arrow = FALSE,
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+
+p_mce / p_med + plot_layout(heights = c(1, 1))
+```
+
+## 4. Multi-slice stability and reserve climate representativeness
+
+`biodiv_climate_stability()` aggregates mean absolute per-year temporal deviation rates across arbitrary uneven time slices and applies linear `1 - minmax(deviation)` scaling (a linear transform distinct from `climateStability`'s reciprocal-deviation rescaling; Owens & Guralnick, 2019), while `biodiv_climate_rep()` evaluates what share of each protected area retains its baseline multivariate climate envelope under future warming (Mingarro & Lobo, 2018). Sequential maps below use `fastrelief::biodiv_palette("batlow")`, which generates base R's HCL-space approximation of Crameri's Batlow ramp (Crameri et al., 2020).
+
+::: {.callout-tip}
+## Covariance conditioning on small reserves
+Raw Mahalanobis covariance matrices inside narrow mountain reserves often exhibit high condition numbers ($\kappa > 10^4$) when temperature, precipitation (mm), and aridity sit on vastly different numerical scales. Setting `cov_mode = "shrinkage"` (or `"pca"`) applies diagonal target shrinkage automatically so covariance inversion never collapses.
+:::
+
+```{r}
+stab <- biodiv_climate_stability(
+  list(
+    env$current[[c("temp", "prec")]],
+    env$scenarios$gcm1_ssp245[[c("temp", "prec")]],
+    env$scenarios$gcm1_ssp585[[c("temp", "prec")]]
+  ),
+  times = c(2000, 2050, 2085),
+  combine = "geometric",
+  n_threads = 1L
+)
+
+rep_res <- biodiv_climate_rep(
+  c_cur, c_fut,
+  polygons = crete_reserves,
+  polygon_id = crete_reserves$reserve_id,
+  cov_mode = "shrinkage",
+  n_threads = 1L
+)
+```
+
+```{r}
+#| echo: false
+#| results: asis
+rep_tbl <- rep_res$summary[, c(
+  "polygon_id", "n_cells_present", "n_stable", "n_lost", "retention_pct"
+)]
+names(rep_tbl) <- c(
+  "Reserve", "Baseline cells", "Stable cells", "Lost cells", "Retention (%)"
+)
+knitr::kable(
+  rep_tbl,
+  digits = 1,
+  caption = "Protected-area climate representativeness retention on Crete under SSP585 with diagonal shrinkage covariance (cov_mode = 'shrinkage')."
+)
+```
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show climate stability map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "Multi-slice geometric climate stability (2000-2050-2085 across temperature and precipitation) draped over 250 m SwissTopo relief with synthetic reserve boundaries."
+#| fig-alt: "SwissTopo relief map of Crete showing multi-slice geometric climate stability from 0 to 1 with five synthetic reserve outlines overlaid."
+biodiv_map_continuous(
+  stab$stability,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  overlay_polys = crete_reserves,
+  place_labels = crete_places,
+  # Base R HCL Batlow approximation (Crameri et al., 2020) via fastrelief
+  palette = biodiv_palette("batlow", 100L),
+  overlay_alpha = 0.66,
+  legend_title = "Multi-slice geometric climate stability (0-1)",
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+```
+
+## 5. Biotic velocity, functional refugia, and composite index
+
+Climate velocity alone ignores species-specific niche tolerances. `biodiv_biotic_velocity()` evaluates **both** cell-level forward/backward velocity (`mode = "pixel"`; Carroll et al., 2015) and continuous threshold-free distributional centroid and elevational shifts (`mode = "distribution"` with `elevation = elev_1km`).
+
+```{r}
+bv_pix <- biodiv_biotic_velocity(
+  cur_bin, fut_bin,
+  mode = "pixel", dt_yr = 70,
+  keep_species_matrices = TRUE, n_threads = 1L
+)
+bv_dist <- biodiv_biotic_velocity(
+  cur_prob, fut_prob,
+  mode = "distribution", dt_yr = 70,
+  elevation = elev_1km, n_threads = 1L
+)
+```
+
+```{r}
+#| dev: svglite
+#| code-fold: true
+#| code-summary: "Show elevational centroid shift chart code"
+#| fig-width: 7.6
+#| fig-height: 4.8
+#| fig-cap: "Present versus SSP585 suitability-weighted mean elevation (m) for all 12 virtual Crete taxa from biodiv_biotic_velocity(mode = 'distribution'). Every taxon shifts upslope, with alpine endemics climbing 480-600 m toward summit ceilings."
+#| fig-alt: "Horizontal connected dot-track chart of 12 virtual Crete plant taxa comparing baseline suitability-weighted mean elevation in slate teal against future SSP585 mean elevation in warm rust orange, showing consistent uphill shifts across all species."
+es_df <- bv_dist$summary[order(bv_dist$summary$elev_centroid_from), ]
+es_df$species <- factor(es_df$species, levels = es_df$species)
+es_df$row_id <- seq_len(nrow(es_df))
+band_df <- es_df[es_df$row_id %% 2L == 1L, , drop = FALSE]
+
+ggplot(es_df, aes(y = species)) +
+  geom_rect(
+    data = band_df,
+    aes(ymin = row_id - 0.48, ymax = row_id + 0.48),
+    xmin = -Inf, xmax = Inf, fill = "#F6F5F0", colour = NA,
+    inherit.aes = FALSE
+  ) +
+  geom_segment(
+    aes(x = elev_centroid_from, xend = elev_centroid_to, yend = species),
+    colour = "#4B5D6B", linewidth = 0.85
+  ) +
+  geom_point(
+    aes(x = elev_centroid_from, colour = "Baseline"),
+    size = 3.0
+  ) +
+  geom_point(
+    aes(x = elev_centroid_to, colour = "SSP585"),
+    size = 3.0
+  ) +
+  geom_text(
+    aes(
+      x = pmax(elev_centroid_from, elev_centroid_to) + 35,
+      label = sprintf("%+.0f m", elev_shift)
+    ),
+    hjust = 0, size = 3.1, colour = "#2B3A42", family = font_fam
+  ) +
+  scale_colour_manual(
+    values = c("Baseline" = "#2B6A88", "SSP585" = "#C85A2B")
+  ) +
+  scale_x_continuous(expand = expansion(mult = c(0.04, 0.16))) +
+  labs(
+    x = "Suitability-weighted mean elevation (m)",
+    y = NULL,
+    colour = "Climate slice"
+  ) +
+  theme_minimal(base_size = 12.2, base_family = font_fam) +
+  theme(
+    plot.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(face = "italic"),
+    legend.position = "bottom",
+    plot.margin = ggplot2::margin(8, 16, 8, 8)
+  )
+```
+
+Passing `bv_pix` to `biodiv_biotic_refugia()` classifies each cell into *in situ*, stepping-stone, *ex situ*, and lost-isolated shares weighted by weighted endemism (`weights = "we"`; Liu et al., 2025). `biodiv_functional_refugia()` sweeps multiple dispersal limits (`0.10` vs `0.30 km/yr`) in one pass, and `biodiv_refugia_index()` merges multi-criteria layers into a single `[0, 1]` refugia index (Keppel et al., 2012; Michalak et al., 2018).
+
+```{r}
+bref <- biodiv_biotic_refugia(
+  bv_pix, disp_limit_km_yr = 0.25,
+  weights = "we", n_threads = 1L
+)
+
+fref <- biodiv_functional_refugia(
+  cur_bin, list(ssp585 = fut_bin),
+  dispersal_km_yr = c(0.10, 0.30),
+  dt_yr = 70, weights = "we", n_threads = 1L
+)
+
+sr_cur <- terra::app(cur_bin, sum, na.rm = TRUE)
+ref_idx <- biodiv_refugia_index(
+  list(
+    stability = stab$stability,
+    gvocc = gvocc$raster[["velocity_km_yr"]],
+    biotic_ref = bref$raster[["total_refugia"]],
+    richness = sr_cur
+  ),
+  weights = c(0.25, 0.25, 0.30, 0.20),
+  direction = c(1, -1, 1, 1),
+  method = "rank"
+)
+```
+
+::: {.panel-tabset}
+
+### Dispersal 0.10 km/yr (strict)
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show 0.10 km/yr functional refugia map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "Dominant functional refugium class across Crete under SSP585 assuming strict dispersal (0.10 km/yr). Only upper massif cores persist in situ while surrounding slopes shift to lost-isolated terrain."
+#| fig-alt: "SwissTopo relief map of Crete displaying dominant functional refugium classes at 0.10 km per year dispersal with green in situ pockets on mountain peaks and crimson lost-isolated zones on lower slopes."
+plot_fref <- function(cls_r, title_txt) {
+  lbls <- c("Unoccupied", "In situ", "Stepping stone",
+            "Ex situ", "Lost isolated")
+  cols <- c("#DCDAD2", "#1B7837", "#E69F00", "#2B83BA", "#B2182B")
+  num_r <- terra::rast(cls_r)
+  terra::values(num_r) <- as.integer(terra::values(cls_r, mat = FALSE))
+  biodiv_map_categorical(
+    num_r,
+    class_codes = 0:4,
+    class_labels = lbls,
+    class_colours = cols,
+    relief = rel_crete,
+    boundary = crete_boundary,
+    overlay_polys = crete_reserves,
+    place_labels = crete_places,
+    overlay_alpha = 0.66,
+    legend_title = title_txt,
+    scalebar = TRUE,
+    north_arrow = TRUE,
+    furniture_loc = "bl",
+    font_family = font_fam,
+    n_threads = 1L
+  )$plot
+}
+
+plot_fref(
+  fref$consensus[["0.1"]][["modal_class"]],
+  "Dominant functional refugium class (0.10 km/yr, SSP585)"
+)
+```
+
+### Dispersal 0.30 km/yr (moderate)
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show 0.30 km/yr functional refugia map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "Dominant functional refugium class under SSP585 at moderate dispersal (0.30 km/yr). Faster dispersal converts extensive mid-elevation margins from lost-isolated into functional stepping-stone corridors."
+#| fig-alt: "SwissTopo relief map of Crete displaying dominant functional refugium classes at 0.30 km per year dispersal with wider amber stepping-stone belts connecting massif refugia."
+plot_fref(
+  fref$consensus[["0.3"]][["modal_class"]],
+  "Dominant functional refugium class (0.30 km/yr, SSP585)"
+)
+```
+
+### Composite refugia index
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show composite refugia index map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "Rank-standardised composite climate-biodiversity refugia index combining multi-slice stability (+), inverse gradient climate velocity (-), weighted biotic refugia (+), and baseline richness (+)."
+#| fig-alt: "SwissTopo relief map of Crete showing the composite 0 to 1 refugia index highlighting Lefka Ori, Mt. Psiloritis, and Mt. Dikti as prime conservation safe havens."
+biodiv_map_continuous(
+  ref_idx$index,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  overlay_polys = crete_reserves,
+  place_labels = crete_places,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(0, 1),
+  breaks = seq(0, 1, by = 0.2),
+  overlay_alpha = 0.66,
+  legend_title = "Composite climate-biodiversity refugia index (0-1)",
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+```
+
+:::
+
+## References
+
+- Carroll, C., Lawler, J. J., Roberts, D. R., & Hamann, A. (2015). Biotic and climatic velocity identify contrasting areas of vulnerability to climate change. *PLOS ONE*, 10(10), e0140486. https://doi.org/10.1371/journal.pone.0140486
+- Crameri, F., Shephard, G. E., & Heron, P. J. (2020). The misuse of colour in science communication. *Nature Communications*, 11(1), 5444. https://doi.org/10.1038/s41467-020-19160-7
+- Dobrowski, S. Z., & Parks, S. A. (2016). Climate change velocity underestimates climate change exposure in mountainous regions. *Nature Communications*, 7(1), 12349. https://doi.org/10.1038/ncomms12349
+- Hamann, A., Roberts, D. R., Barber, Q. E., Carroll, C., & Nielsen, S. E. (2015). Velocity of climate change algorithms for guiding conservation and management. *Global Change Biology*, 21(2), 997-1004. https://doi.org/10.1111/gcb.12736
+- Keppel, G., Van Niel, K. P., Wardell-Johnson, G. W., Yates, C. J., Byrne, M., Mucina, L., Schut, A. G. T., Hopper, S. D., & Franklin, S. E. (2012). Refugia: identifying and understanding safe havens for biodiversity under climate change. *Global Ecology and Biogeography*, 21(4), 393-404. https://doi.org/10.1111/j.1466-8238.2011.00686.x
+- Liu, S., Han, Q., Zhang, P., Zhang, S., Wang, Y., & Jin, L. (2025). Biotic velocity identifies potential climate refugia beyond climate velocity estimates. *Global Ecology and Biogeography*, 34(11), e70157. https://doi.org/10.1111/geb.70157
+- Loarie, S. R., Duffy, P. B., Hamilton, H., Asner, G. P., Field, C. B., & Ackerly, D. D. (2009). The velocity of climate change. *Nature*, 462(7276), 1052-1055. https://doi.org/10.1038/nature08649
+- Michalak, J. L., Lawler, J. J., Roberts, D. R., & Carroll, C. (2018). Distribution and protection of climatic refugia in North America. *Conservation Biology*, 32(6), 1414-1425. https://doi.org/10.1111/cobi.13130
+- Mingarro, M., & Lobo, J. M. (2018). Environmental representativeness and the role of emitter and recipient areas in the future trajectory of a protected area under climate change. *Animal Biodiversity and Conservation*, 41(2), 333-344. https://doi.org/10.32800/abc.2018.41.0333
+- Owens, H. L., & Guralnick, R. (2019). climateStability: An R package to estimate climate stability from time-slice climatologies. *Biodiversity Informatics*, 14, 8-13. https://doi.org/10.17161/bi.v14i0.9786

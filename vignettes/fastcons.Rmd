@@ -1,0 +1,351 @@
+---
+title: "Get started with fastcons"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Get started with fastcons}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  dpi = 320
+)
+local({
+  default_source <- knitr::knit_hooks$get("source")
+  knitr::knit_hooks$set(source = function(x, options) {
+    out <- default_source(x, options)
+    if (isTRUE(options$fold)) {
+      lbl <- if (is.character(options$fold_label) && nzchar(options$fold_label)) {
+        options$fold_label
+      } else {
+        "Show plotting code"
+      }
+      paste0(
+        "\n<details class=\"code-fold\"><summary>", lbl, "</summary>\n\n",
+        out,
+        "\n\n</details>\n"
+      )
+    } else {
+      out
+    }
+  })
+})
+```
+
+## Why unify velocity, evolutionary risk, and prioritisation?
+
+Spatial conservation planning routinely stitches together separate tools for climate velocity, extinction-risk screening, evolutionary distinctiveness, and complementarity ranking. Keeping those calculations on one aligned `terra::SpatRaster` and `ape::phylo` grid prevents silent CRS mismatches, dropped coastal cells, and pruned-phylogeny bias.
+
+**Crete elevation data**
+
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90.
+
+GPL-3 covers the package code. The Copernicus licence governs the elevation data and their derivatives. If you grant others the right to distribute the original or modified data or communicate them to the public, you must bind them to Article 6(a)–(d), including the applicable source and liability notices and the prohibition on implying official endorsement.
+
+`fastcons` compiles all four conservation stages into C++17 with OpenMP under one consistent interface. This self-contained quickstart walks through gradient climate velocity (`biodiv_climate_velocity()`), projected habitat-loss screening (`biodiv_iucn_projected()`), full-phylogeny `EDGE2` (`biodiv_edge()`), and Core-Area Zonation complementarity prioritisation (`biodiv_prioritize()`) on a synthetic mountain ridge using only CRAN packages (`fastcons`, `terra`, `ape`, and `ggplot2`). For end-to-end tutorials on the 12-species Crete Virtual Flora draped over 250 m relief derived from Copernicus WorldDEM™-90, explore the three website guides:
+
+1. [Climate velocity, minimum exposure, and functional refugia](https://kkougiou.github.io/fastcons/articles/01-velocity-mce-and-refugia.html)
+2. [Landscape resistance, patch graphs, circuits, and Omniscape](https://kkougiou.github.io/fastcons/articles/02-connectivity-circuits-and-corridors.html)
+3. [Preliminary IUCN screening, EDGE2, and spatial prioritisation](https://kkougiou.github.io/fastcons/articles/03-iucn-edge2-and-prioritization.html)
+
+## 1. Simulate a warming mountain ridge and compute gradient velocity
+
+We build a 16 x 20 projected grid at 1 km resolution (`EPSG:3035`) with a cool central massif flanked by warm lowlands, then apply `+2.4` degrees Celsius of regional warming over `dt_yr = 70` years. Gradient climate velocity (`gVoCC`; Loarie et al., 2009) divides the local temporal warming rate by the local spatial thermal gradient:
+
+$$
+\begin{aligned}
+v_g &= \frac{|\Delta T / \Delta t|}{\|\nabla T\|}
+\end{aligned}
+$$
+
+Steep mountain slopes compress isotherms closely together and produce low climate velocities (potential microrefugia), whereas flat plains require rapid horizontal tracking.
+
+```{r step-1-climate}
+library(fastcons)
+library(terra)
+library(ape)
+
+tmpl <- rast(
+  nrow = 16, ncol = 20,
+  xmin = 0, xmax = 20000, ymin = 0, ymax = 16000,
+  crs = "EPSG:3035"
+)
+xy <- xyFromCell(tmpl, seq_len(ncell(tmpl)))
+ridge <- exp(-(((xy[, 1] - 10000) / 4800)^2 +
+               ((xy[, 2] - 8500) / 3600)^2))
+
+temp_cur <- rast(tmpl)
+values(temp_cur) <- 17.5 - 7.5 * ridge - 0.00012 * xy[, 2]
+names(temp_cur) <- "temp"
+
+temp_fut <- temp_cur + 2.4
+vel <- biodiv_climate_velocity(
+  temp_cur, temp_fut,
+  method = "gradient", dt_yr = 70, n_threads = 1L
+)
+```
+
+```{r step-1-obj, echo = FALSE}
+knitr::kable(
+  data.frame(
+    `Slot / Call` = c(
+      "`vel$raster`", "`vel$summary`", "`vel$metadata`"
+    ),
+    `Type & size` = c(
+      sprintf("SpatRaster (%d layers)", terra::nlyr(vel$raster)),
+      sprintf("data.frame (%d x %d)", nrow(vel$summary), ncol(vel$summary)),
+      sprintf("list (%d fields)", length(vel$metadata))
+    ),
+    Description = c(
+      "Aligned gradient velocity, temporal trend, spatial gradient, and bearing.",
+      "Summary statistics (median, quartiles, extremes) across valid cells.",
+      "Recorded method, elapsed years, gradient floor, and thread count."
+    ),
+    check.names = FALSE
+  ),
+  caption = "Contents of the climate-velocity object returned by biodiv_climate_velocity()."
+)
+```
+
+```{r step-1-plot, eval = requireNamespace("ggplot2", quietly = TRUE), fold = TRUE, fold_label = "Show velocity map code", fig.width = 6.6, fig.height = 5.0, fig.cap = "Gradient climate velocity (gVoCC, km/yr) across the synthetic mountain ridge under +2.4 degrees Celsius warming over 70 years. Steep slopes retain lower velocities than flat peripheral basins.", fig.alt = "Heatmap of gradient climate velocity on a 20 by 16 km synthetic mountain grid showing low velocities along the steep central slopes and higher velocities on flat outer plains, with a full-width bottom colour bar."}
+library(ggplot2)
+
+vel_vals <- values(vel$raster[[1L]], mat = FALSE)
+vel_df <- data.frame(
+  x = xy[, 1] / 1000,
+  y = xy[, 2] / 1000,
+  gvocc = pmin(vel_vals, stats::quantile(vel_vals, 0.96, na.rm = TRUE))
+)
+pal_vel <- c(
+  "#103754", "#1F5D7A", "#3B8EA5", "#76B6B1", "#C4D6A4",
+  "#EFE29A", "#F0AE5B", "#DC6D3A", "#A82A2A"
+)
+
+ggplot(vel_df, aes(x, y, fill = gvocc)) +
+  geom_tile(colour = "#FFFFFF", linewidth = 0.22) +
+  scale_fill_gradientn(
+    colours = pal_vel,
+    guide = guide_colorbar(
+      title.position = "top",
+      title.hjust = 0.5,
+      barheight = grid::unit(4.0, "mm"),
+      frame.colour = "#2B3A42",
+      frame.linewidth = 0.4,
+      ticks.colour = "#2B3A42",
+      theme = theme(
+        legend.key.width = grid::unit(1, "null"),
+        legend.margin = ggplot2::margin(0, 0, 0, 0)
+      )
+    )
+  ) +
+  coord_equal(expand = FALSE) +
+  labs(
+    x = "Easting (km)",
+    y = "Northing (km)",
+    fill = "Gradient climate velocity (km/yr, capped at 96th pct)"
+  ) +
+  theme_minimal(base_size = 12.2) +
+  theme(
+    plot.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.grid = element_blank(),
+    panel.border = element_rect(
+      fill = NA, colour = "#3A4A5A", linewidth = 0.4
+    ),
+    legend.position = "bottom",
+    legend.title = element_text(hjust = 0.5, face = "bold"),
+    plot.margin = ggplot2::margin(8, 16, 8, 8)
+  )
+```
+
+## 2. Screen projected range loss and compute full-tree EDGE2
+
+Next, we simulate six focal species occupying distinct thermal bands along the ridge, measure their projected percentage habitat loss under warming, and map those losses onto preliminary exposure bands aligned with IUCN Red List Guidelines v16 Criterion A thresholds (`biodiv_iucn_projected()`). These projected exposure bands are scenario-based screening flags, never formal Red List assessments.
+
+For evolutionary prioritisation, `biodiv_edge(method = "edge2")` evaluates the modern `EDGE2` expected phylogenetic diversity loss protocol (Gumbs et al., 2023) across the **complete** regional clade phylogeny (`12` tips, not silently pruned to the six focal taxa):
+
+$$
+\begin{aligned}
+\mathrm{ED2}_i &= L_{\mathrm{term}}(i) + \sum_{e=(u \to v) \in \mathrm{anc}(i),\, v \neq i} L_e \prod_{k \in \mathrm{desc}(v) \setminus \{i\}} p_k, \\
+\mathrm{EDGE2}_i &= \mathrm{ED2}_i \times p_i
+\end{aligned}
+$$
+
+where $p_i$ is the 50-year extinction probability of tip $i$ and `audit_pruned = TRUE` reports the ratio of pruned to full-tree `ED2`. Pruning background relatives can deflate or inflate `ED2`. For fixed tip extinction probabilities $p_i$, `biodiv_edge()` evaluates the exact Gumbs et al. (2023) `ED2` identity; when `n_pext_draws > 1L`, category-based `GE2` uncertainty draws use `fastcons`'s local uniform-quintile monotone Fritsch-Carlson spline sampler (distinct from the original `GE.2.calc` quartic rank-thinning script).
+
+```{r step-2-edge}
+sp_names <- paste0("sp", 1:6)
+optima <- c(10.5, 11.4, 12.6, 13.8, 15.0, 16.0)
+widths <- c(1.1, 1.3, 1.5, 1.6, 1.8, 2.0)
+
+cur_mat <- sapply(seq_along(sp_names), function(i) {
+  as.integer(abs(values(temp_cur, mat = FALSE) - optima[i]) <= widths[i])
+})
+fut_mat <- sapply(seq_along(sp_names), function(i) {
+  as.integer(abs(values(temp_fut, mat = FALSE) - optima[i]) <= widths[i])
+})
+colnames(cur_mat) <- colnames(fut_mat) <- sp_names
+
+perc_loss <- pmax(
+  0, 100 * (colSums(cur_mat) - colSums(fut_mat)) / pmax(colSums(cur_mat), 1)
+)
+loss_tbl <- biodiv_iucn_projected(
+  data.frame(species = sp_names, PercLoss = round(perc_loss, 1))
+)
+
+set.seed(104)
+full_tree <- compute.brlen(
+  rtree(12L, tip.label = paste0("sp", 1:12)),
+  method = "Grafen"
+)
+iucn_tbl <- data.frame(
+  species = sp_names,
+  category = c("CR", "EN", "EN", "VU", "NT", "LC"),
+  stringsAsFactors = FALSE
+)
+
+edge2 <- biodiv_edge(
+  full_tree, iucn_tbl,
+  method = "edge2", n_pext_draws = 50L,
+  audit_pruned = TRUE, seed = 104L
+)
+```
+
+```{r step-2-tbl, echo = FALSE}
+out_tbl <- merge(
+  loss_tbl[, c("species", "PercLoss", "projected_label")],
+  edge2$species_table[, c("species", "category", "ED2", "ED2_inflation_ratio", "EDGE2")],
+  by = "species", sort = FALSE
+)
+names(out_tbl) <- c(
+  "Species", "Loss (%)", "Exposure band",
+  "IUCN", "ED2", "Pruned / full ED2", "EDGE2"
+)
+knitr::kable(
+  out_tbl,
+  digits = 3,
+  caption = "Projected suitability-loss screening bands and full-tree EDGE2 scores with pruned to full-tree ED2 ratios."
+)
+```
+
+## 3. Run EDGE2-weighted CAZ complementarity prioritisation
+
+Finally, we pack the six baseline species layers into a `SpatRaster` and pass the species `EDGE2` weights directly into Core-Area Zonation complementarity ranking (`biodiv_prioritize(rule = "caz")`; Moilanen et al., 2005). `CAZ` iteratively removes whichever cell minimises the maximum remaining weighted representation loss, protecting every species' rarest remaining habitat first.
+
+```{r step-3-prio}
+hab_stack <- do.call(c, lapply(seq_along(sp_names), function(j) {
+  r <- rast(tmpl)
+  values(r) <- cur_mat[, j]
+  names(r) <- sp_names[j]
+  r
+}))
+
+edge_wts <- setNames(
+  edge2$species_table$EDGE2,
+  edge2$species_table$species
+)
+prio <- biodiv_prioritize(
+  hab_stack, rule = "caz",
+  sp_weights = edge_wts, warp_factor = 1L,
+  as_raster = TRUE, n_threads = 1L
+)
+```
+
+```{r step-3-obj, echo = FALSE}
+knitr::kable(
+  data.frame(
+    `Slot / Call` = c(
+      "`prio$raster`", "`prio$curves`", "`prio$targets`"
+    ),
+    `Type & size` = c(
+      sprintf("SpatRaster (%d layer)", terra::nlyr(prio$raster)),
+      sprintf("data.frame (%d x %d)", nrow(prio$curves), ncol(prio$curves)),
+      sprintf("data.frame (%d x %d)", nrow(prio$targets), ncol(prio$targets))
+    ),
+    Description = c(
+      "Continuous 0-to-1 CAZ priority rank surface (1 = highest priority).",
+      "Mean and minimum species representation across protected-area fractions.",
+      "Benchmark representation achieved at 10%, 30%, and 50% landscape area."
+    ),
+    check.names = FALSE
+  ),
+  caption = "Contents of the complementarity prioritisation object returned by biodiv_prioritize()."
+)
+knitr::kable(
+  prio$targets,
+  digits = 3,
+  caption = "CAZ representation milestones across 10%, 30%, and 50% of occupied landscape cells."
+)
+```
+
+```{r step-3-plot, eval = requireNamespace("ggplot2", quietly = TRUE), fold = TRUE, fold_label = "Show priority map code", fig.width = 6.6, fig.height = 5.0, fig.cap = "EDGE2-weighted Core-Area Zonation (CAZ) complementarity priority rank across the synthetic mountain ridge. Highest-priority cells concentrate on the cool summit refugia supporting threatened high-EDGE2 taxa.", fig.alt = "Grid map of EDGE2-weighted CAZ conservation priority ranks from 0 to 1 across the synthetic mountain grid, highlighting summit cells in deep warm crimson and lower-priority peripheral cells in slate blue, with a full-width bottom colour bar."}
+pr_df <- data.frame(
+  x = xy[, 1] / 1000,
+  y = xy[, 2] / 1000,
+  rank = values(prio$raster[[1L]], mat = FALSE)
+)
+pal_prio <- c(
+  "#26456E", "#3B6B8C", "#65949D", "#A5BFA2",
+  "#E5D89B", "#EB9F52", "#D05A37", "#8B1D2C"
+)
+
+ggplot(pr_df, aes(x, y, fill = rank)) +
+  geom_tile(colour = "#FFFFFF", linewidth = 0.22) +
+  scale_fill_gradientn(
+    colours = pal_prio,
+    limits = c(0, 1),
+    breaks = seq(0, 1, by = 0.2),
+    na.value = "#E6E4DD",
+    guide = guide_colorbar(
+      title.position = "top",
+      title.hjust = 0.5,
+      barheight = grid::unit(4.0, "mm"),
+      frame.colour = "#2B3A42",
+      frame.linewidth = 0.4,
+      ticks.colour = "#2B3A42",
+      theme = theme(
+        legend.key.width = grid::unit(1, "null"),
+        legend.margin = ggplot2::margin(0, 0, 0, 0)
+      )
+    )
+  ) +
+  coord_equal(expand = FALSE) +
+  labs(
+    x = "Easting (km)",
+    y = "Northing (km)",
+    fill = "CAZ priority rank (0 = lowest, 1 = highest)"
+  ) +
+  theme_minimal(base_size = 12.2) +
+  theme(
+    plot.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.grid = element_blank(),
+    panel.border = element_rect(
+      fill = NA, colour = "#3A4A5A", linewidth = 0.4
+    ),
+    legend.position = "bottom",
+    legend.title = element_text(hjust = 0.5, face = "bold"),
+    plot.margin = ggplot2::margin(8, 16, 8, 8)
+  )
+```
+
+## Practical rules of thumb
+
+- **Pass explicit time horizons (`dt_yr` or `elapsed_years`):** climate and biotic velocity magnitudes scale inversely with the projection interval, so align every layer pair to the same baseline-to-future span.
+- **Evaluate `EDGE2` on the complete clade phylogeny:** keep background sister lineages in `full_tree` and inspect `ED2_inflation_ratio` whenever focal species form a regional subset.
+- **Treat IUCN screening outputs as preliminary indicators:** `biodiv_iucn_critb()` and `biodiv_iucn_projected()` flag range-size and habitat-loss exposure; formal Red List listings require demographic criteria and expert review.
+- **Use `biodiv_prioritize(export_prioritizr = TRUE)` for exact MILP:** run `CAZ` or `ABF` for rapid exploration, then export aligned inputs to `prioritizr` when hard targets or boundary penalties are required.
+
+## References
+
+- Gumbs, R., Gray, C. L., Böhm, M., Burfield, I. J., Couchman, O. R., Faith, D. P., Forest, F., Hoffmann, M., Isaac, N. J. B., Jetz, W., Mace, G. M., Mooers, A. O., Safi, K., Scott, O., Steel, M., Tucker, C. M., Pearse, W. D., Owen, N. R., & Rosindell, J. (2023). The EDGE2 protocol: Advancing the prioritisation of Evolutionarily Distinct and Globally Endangered species for practical conservation action. *PLOS Biology*, 21(2), e3001991. https://doi.org/10.1371/journal.pbio.3001991
+- Loarie, S. R., Duffy, P. B., Hamilton, H., Asner, G. P., Field, C. B., & Ackerly, D. D. (2009). The velocity of climate change. *Nature*, 462(7276), 1052-1055. https://doi.org/10.1038/nature08649
+- Moilanen, A., Franco, A. M. A., Early, R. I., Fox, R., Wintle, B., & Thomas, C. D. (2005). Prioritizing multiple-use landscapes for conservation: methods for large multi-species planning problems. *Proceedings of the Royal Society B: Biological Sciences*, 272(1575), 1885-1891. https://doi.org/10.1098/rspb.2005.3164

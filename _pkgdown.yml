@@ -1,0 +1,83 @@
+url: https://kkougiou.github.io/fastcons/
+
+code:
+  width: 72
+
+template:
+  package: esmversetemplate
+  bootstrap: 5
+  light-switch: true
+  math-rendering: katex
+  opengraph:
+    image:
+      src: man/figures/logo.png
+      alt: fastcons
+
+navbar:
+  components:
+    articles:
+      text: Articles
+      menu:
+        - text: "1. Climate velocity, minimum exposure, and functional refugia"
+          href: articles/01-velocity-mce-and-refugia.html
+        - text: "2. Landscape resistance, patch graphs, circuits, and Omniscape"
+          href: articles/02-connectivity-circuits-and-corridors.html
+        - text: "3. Preliminary IUCN screening, EDGE2, and spatial prioritisation"
+          href: articles/03-iucn-edge2-and-prioritization.html
+
+articles:
+  - title: Get started
+    navbar: ~
+    contents:
+      - fastcons
+  - title: Crete Virtual Flora workflows
+    desc: Precomputed end-to-end tutorials on the synthetic Crete Virtual Flora (EPSG:2100) draped over 250 m Copernicus DEM GLO-90 relief.
+    contents:
+      - articles/01-velocity-mce-and-refugia
+      - articles/02-connectivity-circuits-and-corridors
+      - articles/03-iucn-edge2-and-prioritization
+
+reference:
+  - title: Landscape Connectivity & Movement Resistance
+    desc: Suitability-to-resistance curves, Saura IIC/PC/dPC patch graphs, least-cost corridors, Kirchhoff circuit theory, and moving-window Omniscape current.
+    contents:
+      - biodiv_suitability_to_resistance
+      - biodiv_connectivity
+  - title: Climate Velocity & Climate-Biodiversity Refugia
+    desc: Gradient, analogue, and multivariate climate velocity, barrier-routed MCE/MED, climate stability and reserve retention, biotic velocity, and functional refugia.
+    contents:
+      - biodiv_climate_velocity
+      - biodiv_multidim_velocity
+      - biodiv_mce
+      - biodiv_med
+      - biodiv_climate_stability
+      - biodiv_climate_rep
+      - biodiv_biotic_velocity
+      - biodiv_biotic_refugia
+      - biodiv_functional_refugia
+      - biodiv_refugia_index
+  - title: IUCN Screening & Evolutionary Conservation (EDGE / EDGE2)
+    desc: Preliminary Criterion B (EOO/AOO) and Criterion A3c range-loss screening alongside full-phylogeny Fair-Proportion ED, EDGE1, and EDGE2.
+    contents:
+      - biodiv_iucn_critb
+      - biodiv_iucn_projected
+      - biodiv_edge
+  - title: Complementarity Prioritisation & MILP Verification
+    desc: Zonation-style CAZ/ABF complementarity ranking with prioritizr export bundles, MILP incumbent verification, and area-matched CAZ comparisons.
+    contents:
+      - biodiv_prioritize
+      - cons_audit_milp_solution
+      - cons_compare_caz_milp
+  - title: Runtime Capabilities
+    desc: Compiled OpenMP thread-support query.
+    contents:
+      - fastcons_has_openmp
+
+home:
+  links:
+    - text: R-universe
+      href: https://kkougiou.r-universe.dev
+    - text: GitHub releases and Zenodo archive links
+      href: https://github.com/kkougiou/fastcons/releases
+    - text: Full benchmark tables
+      href: BENCHMARKS.html

@@ -1,0 +1,29 @@
+{
+  "@context": "https://w3id.org/codemeta/3.0",
+  "@type": "SoftwareSourceCode",
+  "name": "fastcons",
+  "description": "Compiled C++17 and optional OpenMP conservation planning and landscape connectivity engines for 'terra' and 'sf' workflows. Computes Saura and Pascual-Hortal (2007) patch-network Integral Index of Connectivity (IIC), Probability of Connectivity (PC), and leave-one-out patch importance (dPC), 8-neighbour binary-heap Dijkstra least-cost corridors, electrical circuit-theory effective resistance and node current density (McRae et al., 2008), 'Omniscape.jl'-polarity moving-window omnidirectional current (Landau et al., 2021), Keeley et al. (2016) habitat-suitability-to-resistance curves, gradient-based ('gVoCC') and exact climate-analogue ('dVoCC') climate velocity, preliminary conditional IUCN Red List Criterion B (EOO, AOO, and location proxies) and projected suitability-reduction screening bands, full-phylogeny Fair-Proportion ED, EDGE1 (Isaac et al., 2007) and modern EDGE2 (Gumbs et al., 2023) with spatial bitset summation, Zonation-style Core-Area (CAZ) and Additive Benefit Function (ABF) complementarity prioritization with phylogenetic branch bitsets and 'prioritizr' export bundles, and composite climate-biodiversity refugia indices.",
+  "softwareVersion": "1.3.1",
+  "license": "https://spdx.org/licenses/GPL-3.0-only",
+  "codeRepository": "https://github.com/kkougiou/fastcons",
+  "url": "https://kkougiou.github.io/fastcons",
+  "issueTracker": "https://github.com/kkougiou/fastcons/issues",
+  "programmingLanguage": [
+    "R",
+    "C++"
+  ],
+  "author": [
+    {
+      "@type": "Person",
+      "@id": "https://orcid.org/0000-0002-6938-3025",
+      "givenName": "Konstantinos",
+      "familyName": "Kougioumoutzis",
+      "email": "kkougiou@aua.gr"
+    }
+  ],
+  "keywords": [
+    "conservation planning",
+    "landscape connectivity",
+    "climate velocity"
+  ]
+}

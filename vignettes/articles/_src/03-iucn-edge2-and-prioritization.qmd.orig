@@ -1,0 +1,687 @@
+---
+title: "3. Preliminary IUCN screening, EDGE2, and spatial prioritisation"
+format: html
+---
+
+::: {.callout-note}
+## Virtual Crete Flora teaching dataset
+All species occurrences (`crete_occurrences`), IUCN status tables (`crete_iucn`), community probabilities, phylogenies, and reserve polygons used in this guide are **virtual (simulated)** teaching datasets built on 250 m Crete topography (`EPSG:2100`, Greek Grid).
+
+**Crete elevation data**
+
+produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90.
+
+GPL-3 covers the package code. The Copernicus licence governs the elevation data and their derivatives. If you grant others the right to distribute the original or modified data or communicate them to the public, you must bind them to Article 6(a)–(d), including the applicable source and liability notices and the prohibition on implying official endorsement.
+:::
+
+Translating species distributions and evolutionary trees into defensible protected-area proposals requires separating rapid screening indicators from formal conservation assessments and verifying every prioritisation rule cleanly. This guide demonstrates the final seven conservation functions in `fastcons`:
+
+1. **Preliminary IUCN screening:** local equal-area Criterion B (`EOO`/`AOO`; `biodiv_iucn_critb()`) and Criterion A3c projected habitat-loss bands (`biodiv_iucn_projected()`).
+2. **Full-phylogeny `EDGE2`** scores, sensitivity of `ED2` to pruning and spatial `Sum_EDGE2` and `dEDGE2` maps (`biodiv_edge()`).
+3. **Complementarity prioritisation** with `CAZ` and `ABF`, locked-in reserves, `prioritizr` export (`biodiv_prioritize()`), area-matched overlap and runtime thread checks (`fastcons_has_openmp()`).
+
+## 1. Load Crete occurrences, phylogeny, and SwissTopo relief
+
+```{r}
+library(fastcons)
+library(fastbiodiv)
+library(fastrelief)
+library(esmverse)
+library(terra)
+library(sf)
+library(ape)
+library(ggplot2)
+library(patchwork)
+
+font_fam <- if (.Platform$OS.type == "windows" &&
+                file.exists("C:/Windows/Fonts/pala.ttf")) {
+  "Palatino Linotype"
+} else {
+  "serif"
+}
+
+env <- crete_load_env(include_relief = TRUE)
+data("crete_community_probs", "crete_occurrences", "crete_iucn",
+     "crete_tree", "crete_boundary", "crete_reserves",
+     package = "esmverse")
+
+tmpl <- env$current[[1L]]
+cells <- crete_community_probs$cells
+mk_comm <- function(mat) {
+  do.call(c, lapply(seq_len(ncol(mat)), function(j) {
+    r <- terra::rast(tmpl)
+    vals <- rep(NA_real_, terra::ncell(r))
+    vals[cells] <- mat[, j]
+    terra::values(r) <- vals
+    names(r) <- colnames(mat)[j]
+    r
+  }))
+}
+
+cur_bin <- (mk_comm(crete_community_probs$present) >= 0.45) * 1L
+fut_bin <- (mk_comm(crete_community_probs$future_ssp585) >= 0.45) * 1L
+cube_cur <- biodiv_as_cube(
+  cur_bin, valid_cells = cells, binary_policy = "strict_binary"
+)
+cube_fut <- biodiv_as_cube(
+  fut_bin, valid_cells = cells, binary_policy = "strict_binary"
+)
+
+e_crete <- as.vector(terra::ext(env$relief))
+rel_crete <- biodiv_relief(
+  env$relief,
+  relief_style = "hypso_swiss",
+  sea_style = "coastal",
+  z_factor = 3.2,
+  shade_k = c(0.24, 0.92),
+  local_relief_radius_m = 3000,
+  n_threads = 1L
+)
+
+crete_places <- data.frame(
+  x = c(501000, 579000, 643000, 570000, 560000),
+  y = c(3910000, 3897000, 3889000, 3944000, 3856000),
+  label = c("Lefka Ori", "Mt. Psiloritis", "Mt. Dikti",
+            "Cretan Sea", "Libyan Sea"),
+  fontface = c("bold", "bold", "bold", "italic", "italic"),
+  colour = c("#111827", "#111827", "#111827", "#24476B", "#24476B"),
+  size = c(3.1, 3.1, 3.1, 2.8, 2.8),
+  stringsAsFactors = FALSE
+)
+```
+
+## 2. Preliminary Criterion B and projected range-loss screening
+
+::: {.callout-warning}
+## Preliminary screening flags, not official IUCN Red List assessments
+Under the [IUCN Red List Categories and Criteria v3.1](https://portals.iucn.org/library/sites/library/files/documents/RL-2001-001-2nd.pdf), meeting one complete criterion can qualify a taxon as threatened. Criterion B requires an extent of occurrence (B1) or area of occupancy (B2) below the category threshold, or both, and at least two of (a) severe fragmentation or sufficiently few threat-defined locations, (b) continuing decline and (c) extreme fluctuations in the specified attributes. Criterion B requires no generation length.
+
+The grid cells below approximate locations. A formal location depends on the threatening event. We assume continuing decline in habitat area, extent or quality, `decline = "Decreasing"`, to illustrate b(iii). The records supply no evidence of that decline. The local NT screen (EOO below 30,000 km² or AOO below 3,000 km², with at most 15 proxy locations) is a heuristic extension. The separate projected-loss screen follows the exposure bands described in the v16 guidelines (IUCN Standards and Petitions Committee, 2024) and flags 100% projected suitability loss as `CR (100% loss)`, with no inference of extinction.
+:::
+
+`biodiv_iucn_critb()` automates preliminary Criterion B `EOO`/`AOO` screening (following Bachman et al., 2011; Dauby et al., 2017) while projecting every species' occurrences into `fastcons`'s per-species centroid-centred local Lambert Azimuthal Equal-Area (`LAEA`) projection so 2 km x 2 km `AOO` cells preserve exact area without latitude distortion. Pairing it with `biodiv_iucn_projected()` separates range-restricted narrow endemics from taxa facing steep future climate contraction.
+
+```{r}
+critb <- biodiv_iucn_critb(
+  crete_occurrences,
+  species = "species", lon = "x", lat = "y",
+  crs_in = 2100, n_aoo_shifts = 8L, decline = "Decreasing"
+)
+
+cur_area <- colSums(crete_community_probs$present >= 0.45)
+fut_area <- colSums(crete_community_probs$future_ssp585 >= 0.45)
+perc_loss <- pmax(0, 100 * (cur_area - fut_area) / pmax(cur_area, 1))
+
+proj_in <- merge(
+  data.frame(
+    species = names(cur_area),
+    Cur_km2 = as.numeric(cur_area),
+    Fut_km2 = as.numeric(fut_area),
+    PercLoss = round(as.numeric(perc_loss), 1),
+    stringsAsFactors = FALSE
+  ),
+  crete_iucn,
+  by = "species", sort = FALSE
+)
+proj_risk <- biodiv_iucn_projected(
+  proj_in, loss_col = "PercLoss", baseline_col = "category"
+)
+```
+
+```{r}
+#| echo: false
+#| results: asis
+crit_show <- critb[order(critb$EOO_eff_km2), c(
+  "species", "N_Occ", "EOO_eff_km2", "AOO_km2",
+  "Locations_Proxy", "Prelim_Cond_CritB_Code"
+)]
+names(crit_show) <- c(
+  "Species", "Records", "EOO eff (km\u00b2)", "AOO (km\u00b2)",
+  "Location proxy", "Prelim Crit B flag"
+)
+knitr::kable(
+  head(crit_show, 8L),
+  digits = 1,
+  row.names = FALSE,
+  caption = "Preliminary Criterion B flags under assumed habitat decline and grid-based location proxies, ranked by effective EOO."
+)
+```
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show occurrence distribution map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "Spatial distribution of the 366 virtual occurrence records across three evolutionary clades on pure 250 m SwissTopo Crete relief (overlay_alpha = 0). Alpine neo-endemics cluster on the three high massifs while western palaeo-endemics concentrate in western gorges."
+#| fig-alt: "Pure SwissTopo relief map of Crete overlaid with 366 virtual plant occurrence points coloured by evolutionary clade: Alpine neo-endemics, Western palaeo-endemics, and Regional endemics."
+occ_sf <- sf::st_as_sf(
+  crete_occurrences, coords = c("x", "y"), crs = 2100
+)
+occ_sf$clade_lbl <- factor(
+  occ_sf$clade,
+  levels = c("Alpine_neo", "Western_palaeo", "Regional_endemic"),
+  labels = c("Alpine neo-endemic", "Western palaeo-endemic",
+             "Regional endemic")
+)
+
+p_base <- biodiv_map_continuous(
+  env$current[["temp"]],
+  relief = rel_crete,
+  boundary = crete_boundary,
+  place_labels = NULL,
+  overlay_alpha = 0,
+  legend_title = NULL,
+  frame_locked_colorbar = FALSE,
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+
+p_base +
+  guides(colour = "none") +
+  geom_sf(
+    data = occ_sf, aes(fill = clade_lbl),
+    shape = 21, size = 2.0, stroke = 0.35,
+    colour = "#111827", alpha = 0.90, inherit.aes = FALSE
+  ) +
+  biodiv_halo_labels(
+    crete_places, ext = e_crete, font_family = font_fam
+  ) +
+  coord_sf(
+    xlim = e_crete[1:2], ylim = e_crete[3:4], expand = FALSE
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Alpine neo-endemic" = "#D55E00",
+      "Western palaeo-endemic" = "#0072B2",
+      "Regional endemic" = "#009E73"
+    ),
+    name = "Virtual Crete clade"
+  ) +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(face = "bold")
+  )
+```
+
+```{r}
+#| dev: svglite
+#| code-fold: true
+#| code-summary: "Show projected range-loss exposure chart code"
+#| fig-width: 7.6
+#| fig-height: 4.8
+#| fig-cap: "Baseline versus SSP585 suitable area (km²) across all 12 virtual Crete taxa, with future dots coloured by preliminary Criterion A3c exposure bands (using a distinct non-IUCN palette so projected exposure is never confused with official Red List categories)."
+#| fig-alt: "Horizontal connected dot-track chart comparing baseline suitable area in hollow slate rings against projected SSP585 suitable area in filled dots coloured by distinct non-IUCN exposure bands across all 12 virtual Crete taxa."
+pr_df <- proj_risk[order(proj_risk$PercLoss), ]
+pr_df$species <- factor(pr_df$species, levels = pr_df$species)
+pr_df$row_id <- seq_len(nrow(pr_df))
+band_df <- pr_df[pr_df$row_id %% 2L == 1L, , drop = FALSE]
+pr_df$exp_band <- factor(
+  pr_df$projected_category,
+  levels = c("LC", "NT", "VU", "EN", "CR"),
+  labels = c("< 20% loss", "20-29% loss", "30-49% loss",
+             "50-79% loss", ">= 80% loss")
+)
+
+ggplot(pr_df, aes(y = species)) +
+  geom_rect(
+    data = band_df,
+    aes(ymin = row_id - 0.48, ymax = row_id + 0.48),
+    xmin = -Inf, xmax = Inf, fill = "#F6F5F0", colour = NA,
+    inherit.aes = FALSE
+  ) +
+  geom_segment(
+    aes(x = Fut_km2, xend = Cur_km2, yend = species),
+    colour = "#7B8A97", linewidth = 0.85
+  ) +
+  geom_point(
+    aes(x = Cur_km2), shape = 21, size = 3.0, stroke = 0.9,
+    fill = "#FFFFFF", colour = "#4B5D6B"
+  ) +
+  geom_point(
+    aes(x = Fut_km2, colour = exp_band),
+    size = 3.3, show.legend = TRUE
+  ) +
+  geom_text(
+    aes(
+      x = pmax(Cur_km2, Fut_km2) + 120,
+      label = sprintf("-%.1f%%", PercLoss)
+    ),
+    hjust = 0, size = 3.0, colour = "#2B3A42", family = font_fam
+  ) +
+  scale_colour_manual(
+    values = c(
+      "< 20% loss" = "#4C7E8C",
+      "20-29% loss" = "#7B9C88",
+      "30-49% loss" = "#8C6D9E",
+      "50-79% loss" = "#6D3B7D",
+      ">= 80% loss" = "#3D184F"
+    ),
+    drop = FALSE
+  ) +
+  guides(colour = guide_legend(nrow = 2)) +
+  scale_x_continuous(expand = expansion(mult = c(0.03, 0.16))) +
+  labs(
+    x = "Suitable area (km\u00b2; open circle = baseline, solid = SSP585)",
+    y = NULL,
+    colour = "Projected exposure band"
+  ) +
+  theme_minimal(base_size = 12.2, base_family = font_fam) +
+  theme(
+    plot.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.text.y = element_text(face = "italic"),
+    legend.position = "bottom",
+    legend.box = "vertical",
+    legend.key.width = grid::unit(10, "mm"),
+    plot.margin = ggplot2::margin(8, 16, 8, 8)
+  )
+```
+
+## 3. Full-phylogeny `EDGE2` and pruned-tree inflation check
+
+The `EDGE2` protocol (Gumbs et al., 2023) quantifies expected phylogenetic diversity loss by weighting each ancestral branch $e = (u \to v)$ by the probability that every other descendant tip goes extinct within 50 years:
+
+$$
+\begin{aligned}
+\mathrm{ED2}_i &= L_{\mathrm{term}}(i) + \sum_{e=(u \to v) \in \mathrm{anc}(i),\, v \neq i} L_e \prod_{k \in \mathrm{desc}(v) \setminus \{i\}} p_k, \\
+\mathrm{EDGE2}_i &= \mathrm{ED2}_i \times p_i
+\end{aligned}
+$$
+
+::: {.callout-warning}
+## How pruning changes `ED2`
+Pruning background relatives changes both the ancestral paths retained in the tree and the extinction probabilities entering each product. It can deflate or inflate `ED2` relative to the full phylogeny. With `audit_pruned = TRUE`, `ED2_inflation_ratio` divides the pruned value by the full-tree value. All four ratios below fall below one (0.380 to 0.538).
+:::
+
+Below we first compute spatial `EDGE2` across all 12 Crete taxa (`Sum_EDGE2_cur`, `Sum_EDGE2_fut`, `dEDGE2`), and also demonstrate `ED2_inflation_ratio` when subsetting only the four alpine species out of the 12-tip clade tree. For any fixed vector of tip extinction probabilities $p_i$, `biodiv_edge()` evaluates the exact Gumbs et al. (2023) `ED2` identity; when `n_pext_draws > 1L`, `fastcons` draws per-category `GE2` replicates via its local uniform-quintile monotone Fritsch-Carlson spline sampler (anchored to the five Gumbs et al. category medians `0.060625`--`0.97` and endpoints `0.0001` / `0.9999`, with `DD` and `NE` spanning `[0, 1]`), distinct from the original `GE.2.calc` quartic-fit rank-thinning script.
+
+```{r}
+edge2 <- biodiv_edge(
+  crete_tree, crete_iucn,
+  cube = cube_cur, fut_cube = cube_fut,
+  method = "edge2", n_pext_draws = 100L,
+  as_raster = TRUE, seed = 301L, n_threads = 1L
+)
+
+alpine_iucn <- crete_iucn[crete_iucn$species %in% c(
+  "Creta_orophila", "Creta_lefkensis",
+  "Creta_psiloritica", "Creta_diktiana"
+), ]
+edge2_alpine <- biodiv_edge(
+  crete_tree, alpine_iucn,
+  method = "edge2", n_pext_draws = 100L,
+  audit_pruned = TRUE, seed = 301L
+)
+```
+
+```{r}
+#| echo: false
+#| results: asis
+ed_show <- edge2_alpine$species_table[, c(
+  "species", "category", "ED2", "ED2_pruned_diag",
+  "ED2_inflation_ratio", "EDGE2"
+)]
+names(ed_show) <- c(
+  "Alpine taxon", "IUCN", "Full-tree ED2", "Pruned-tree ED2",
+  "Pruned / full ED2", "EDGE2"
+)
+knitr::kable(
+  ed_show,
+  digits = 3,
+  row.names = FALSE,
+  caption = "Full-tree EDGE2 and sensitivity of ED2 to pruning for four virtual alpine taxa."
+)
+```
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show stacked Sum_EDGE2 and dEDGE2 maps code"
+#| fig-width: 7.8
+#| fig-height: 7.9
+#| fig-cap: "The upper map shows the present-day sum of species EDGE2 priority scores in each cell. The lower map shows dEDGE2, the projected SSP585 sum minus the present-day sum. Negative values indicate a lower sum of priorities, with zero in warm grey."
+#| fig-alt: "Two vertically stacked SwissTopo relief maps of Crete showing baseline spatial Sum_EDGE2 on top and diverging SSP585 dEDGE2 loss and gain on the bottom."
+p_ed_cur <- biodiv_map_continuous(
+  terra::clamp(edge2$raster[["Sum_EDGE2_cur"]], 0, 100, values = TRUE),
+  relief = rel_crete,
+  boundary = crete_boundary,
+  place_labels = crete_places,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(0, 100),
+  breaks = seq(0, 100, by = 20),
+  overlay_alpha = 0.66,
+  legend_title = "(a) Baseline spatial Sum_EDGE2 (Myr expected loss)",
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+
+ded_r <- edge2$raster[["dEDGE2"]]
+ded_plot <- terra::clamp(
+  ded_r, lower = -60, upper = 60, values = TRUE
+)
+pal_div <- c(
+  "#8B1D2C", "#D06B3B", "#E5B27A", "#DDD9CE",
+  "#8DB1C4", "#4A789C", "#26456E"
+)
+
+p_ded <- biodiv_map_continuous(
+  ded_plot,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  place_labels = crete_places,
+  palette = pal_div,
+  limits = c(-60, 60),
+  breaks = c(-60, -30, 0, 30, 60),
+  overlay_alpha = 0.66,
+  legend_title = paste0(
+    "(b) Projected change dEDGE2 under SSP585 (loss < 0 < gain)"
+  ),
+  scalebar = FALSE,
+  north_arrow = FALSE,
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+
+p_ed_cur / p_ded + plot_layout(heights = c(1, 1))
+```
+
+## 4. `CAZ` and `ABF` prioritisation and coverage
+
+`biodiv_prioritize()` runs Zonation-style reverse-greedy removal directly on bit-packed range cubes (Moilanen et al., 2005; Moilanen, 2007), locking existing reserves (`locked_in = crete_reserves`) into the top priority tier and optionally exporting aligned `prioritizr` inputs (`export_prioritizr = TRUE`; Hanson et al., 2025). Core-Area Zonation (`rule = "caz"`; Moilanen et al., 2005) protects every rare species' core range first, whereas Additive Benefit Function (`rule = "abf"`; Moilanen, 2007) rewards species-rich assemblages.
+
+```{r}
+edge_wts <- setNames(
+  edge2$species_table$EDGE2,
+  edge2$species_table$species
+)
+
+prio_caz <- biodiv_prioritize(
+  cube_cur, rule = "caz",
+  sp_weights = edge_wts,
+  locked_in = crete_reserves,
+  as_raster = TRUE,
+  export_prioritizr = TRUE,
+  n_threads = 1L
+)
+prio_abf <- biodiv_prioritize(
+  cube_cur, rule = "abf",
+  sp_weights = edge_wts,
+  locked_in = crete_reserves,
+  as_raster = TRUE,
+  n_threads = 1L
+)
+```
+
+```{r}
+#| dev: svglite
+#| code-fold: true
+#| code-summary: "Show CAZ vs ABF representation curve code"
+#| fig-width: 7.4
+#| fig-height: 4.3
+#| fig-cap: "Species range representation achieved as protected-area expansion grows from 0% to 100% of Crete land cells (existing synthetic reserves locked in). CAZ lifts the minimum-represented taxon faster, whereas ABF prioritises higher mean representation across all 12 taxa."
+#| fig-alt: "Line chart comparing CAZ and ABF conservation prioritisation curves from 0 to 100 percent of landscape protected, plotting both mean species representation and minimum species representation with a dashed 30 percent target line."
+caz_c <- prio_caz$curves
+abf_c <- prio_abf$curves
+curve_cmp <- rbind(
+  data.frame(
+    pct = caz_c$pct_protected, val = 100 * caz_c$mean_prop,
+    rule = "CAZ", stat = "Mean representation"
+  ),
+  data.frame(
+    pct = caz_c$pct_protected, val = 100 * caz_c$min_prop,
+    rule = "CAZ", stat = "Minimum taxon"
+  ),
+  data.frame(
+    pct = abf_c$pct_protected, val = 100 * abf_c$mean_prop,
+    rule = "ABF", stat = "Mean representation"
+  ),
+  data.frame(
+    pct = abf_c$pct_protected, val = 100 * abf_c$min_prop,
+    rule = "ABF", stat = "Minimum taxon"
+  )
+)
+
+ggplot(curve_cmp, aes(pct, val, colour = rule, linetype = stat)) +
+  geom_vline(
+    xintercept = 30, linetype = "dotted",
+    colour = "#6C7A89", linewidth = 0.6
+  ) +
+  geom_line(linewidth = 1.0) +
+  scale_colour_manual(
+    values = c("CAZ" = "#1B7837", "ABF" = "#C85A2B")
+  ) +
+  scale_linetype_manual(
+    values = c("Mean representation" = "solid",
+               "Minimum taxon" = "dashed")
+  ) +
+  labs(
+    x = "Protected landscape share (%)",
+    y = "Species range protected (%)",
+    colour = "Removal rule",
+    linetype = "Summary"
+  ) +
+  theme_minimal(base_size = 12.2, base_family = font_fam) +
+  theme(
+    plot.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.background = element_rect(fill = "#FFFFFF", colour = NA),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom",
+    legend.box = "vertical",
+    legend.key.width = grid::unit(10, "mm"),
+    plot.margin = ggplot2::margin(8, 16, 8, 8)
+  )
+```
+
+::: {.panel-tabset}
+
+### Core-Area Zonation (`CAZ`)
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show CAZ priority map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "EDGE2-weighted Core-Area Zonation (CAZ) priority surface with existing synthetic reserves locked in (outlined). Beyond the five reserves, CAZ expands onto narrow-endemic massif flanks and western gorge edges."
+#| fig-alt: "SwissTopo relief map of Crete showing EDGE2-weighted CAZ conservation priority ranks from 0 to 1 with five locked-in reserve outlines."
+biodiv_map_continuous(
+  prio_caz$raster,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  overlay_polys = crete_reserves,
+  place_labels = crete_places,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(0, 1),
+  overlay_alpha = 0.66,
+  legend_title = "EDGE2-weighted CAZ priority rank (reserves locked in)",
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+```
+
+### Additive Benefit Function (`ABF`)
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show ABF priority map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "EDGE2-weighted Additive Benefit Function (ABF) priority surface with existing synthetic reserves locked in. ABF shifts additional weight toward species-rich central and western mid-elevation belts."
+#| fig-alt: "SwissTopo relief map of Crete showing EDGE2-weighted ABF conservation priority ranks from 0 to 1 with five locked-in reserve outlines."
+biodiv_map_continuous(
+  prio_abf$raster,
+  relief = rel_crete,
+  boundary = crete_boundary,
+  overlay_polys = crete_reserves,
+  place_labels = crete_places,
+  palette = rev(biodiv_palette("spectral_diverging", 100L)),
+  limits = c(0, 1),
+  overlay_alpha = 0.66,
+  legend_title = "EDGE2-weighted ABF priority rank (reserves locked in)",
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+```
+
+:::
+
+### Coverage and area-matched overlap of two rankings
+
+We retain the synthetic reserves and add cells with an `ABF` rank of at least 0.78. We then check this illustrative selection against a target of 35% of each species' present-day range (suitability at least 0.45). Five species fall short. The target describes the coverage we check, not a constraint enforced by the cutoff.
+
+We compare the same selection with the nearest whole-unit `CAZ` prefixes at 30% of eligible land and at the area selected by `ABF`. The two Jaccard indices show how the area budget affects overlap. No solver ran here. For an external MILP, `cons_audit_milp_solution()` requires a documented feasible incumbent before `cons_compare_caz_milp()` can use it. Only a solver record can support an optimality claim.
+
+```{r}
+pu_ids <- paste0("PU_", cells)
+locked_vals <- terra::values(
+  prio_caz$prioritizr_inputs$locked_in, mat = FALSE
+)[cells]
+is_mandatory <- !is.na(locked_vals) & locked_vals > 0
+
+units_df <- data.frame(
+  pu_id = pu_ids,
+  eligible = TRUE,
+  mandatory = is_mandatory,
+  area_km2 = cube_cur$cell_area_km2,
+  stringsAsFactors = FALSE
+)
+amt_mat <- (crete_community_probs$present >= 0.45) * 1.0
+rownames(amt_mat) <- pu_ids
+# These amounts describe the present-day baseline on the same land grid.
+target <- round(0.35 * colSums(amt_mat), 2)
+abf_selected <- is_mandatory | (
+  !is.na(prio_abf$priority_rank) & prio_abf$priority_rank >= 0.78
+)
+stopifnot(
+  identical(rownames(amt_mat), units_df$pu_id),
+  !anyDuplicated(pu_ids),
+  length(abf_selected) == nrow(amt_mat),
+  all(abf_selected[units_df$mandatory])
+)
+covered <- colSums(amt_mat[abf_selected, , drop = FALSE])
+area <- units_df$area_km2
+abf_area <- sum(area[abf_selected])
+unmet <- sum(covered < target)
+
+# Include reserves first and break tied CAZ ranks by planning unit ID.
+ranks <- prio_caz$priority_rank
+ranks[is.na(ranks)] <- 0
+optional <- which(!units_df$mandatory)
+ranked <- optional[order(-ranks[optional], pu_ids[optional], method = "radix")]
+fixed_area <- sum(area[units_df$mandatory])
+prefix_area <- fixed_area + c(0, cumsum(area[ranked]))
+
+# Use the nearest whole-unit prefix for each area budget.
+caz_prefix <- function(budget) {
+  count <- which.min(abs(prefix_area - budget)) - 1L
+  units_df$mandatory | seq_along(area) %in% ranked[seq_len(count)]
+}
+overlap <- function(selected) {
+  sum(area[selected & abf_selected]) / sum(area[selected | abf_selected])
+}
+caz_30 <- caz_prefix(0.30 * sum(area))
+in_caz <- caz_prefix(abf_area)
+matched_area <- sum(area[in_caz])
+stopifnot(all(in_caz[units_df$mandatory]))
+stopifnot(unmet == 5L)
+```
+
+```{r}
+#| echo: false
+#| results: asis
+selection_summary <- data.frame(
+  Measure = c(
+    "ABF share of eligible area (%)",
+    "Species below the 35% baseline target",
+    "Jaccard with CAZ at 30% of eligible area",
+    "Jaccard with area-matched CAZ",
+    "ABF area (km²)",
+    "Matched CAZ area (km²)",
+    "CAZ minus ABF area (km²)",
+    "Mandatory area exceeds ABF budget"
+  ),
+  Value = c(
+    sprintf("%.1f", 100 * abf_area / sum(area)),
+    unmet,
+    sprintf("%.3f", overlap(caz_30)),
+    sprintf("%.3f", overlap(in_caz)),
+    sprintf("%.2f", abf_area),
+    sprintf("%.2f", matched_area),
+    sprintf("%.2f", matched_area - abf_area),
+    fixed_area > abf_area
+  )
+)
+knitr::kable(
+  selection_summary,
+  caption = "Present-day coverage and overlap of the ABF selection with two CAZ prefixes."
+)
+```
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show CAZ vs ABF spatial agreement map code"
+#| fig-width: 7.8
+#| fig-height: 4.1
+#| fig-cap: "Overlap between the area-matched CAZ prefix and the ABF selection on Crete. Both selections include the synthetic reserves."
+#| fig-alt: "SwissTopo relief map of Crete categorising cells into Unselected, Shared consensus, CAZ only, and ABF only across the island."
+agree_code <- ifelse(
+  in_caz & abf_selected, 2L,
+  ifelse(in_caz, 3L, ifelse(abf_selected, 4L, 1L))
+)
+agree_r <- terra::rast(tmpl)
+vals <- rep(NA_integer_, terra::ncell(agree_r))
+vals[cells] <- agree_code
+terra::values(agree_r) <- vals
+
+biodiv_map_categorical(
+  agree_r,
+  class_codes = 1:4,
+  class_labels = c(
+    "Unselected", "Shared consensus", "CAZ only", "ABF only"
+  ),
+  class_colours = c("#DCDAD2", "#1B7837", "#2B83BA", "#D95F02"),
+  relief = rel_crete,
+  boundary = crete_boundary,
+  overlay_polys = crete_reserves,
+  place_labels = crete_places,
+  overlay_alpha = 0.66,
+  legend_title = "Area-matched CAZ and ABF selections",
+  scalebar = TRUE,
+  north_arrow = TRUE,
+  furniture_loc = "bl",
+  font_family = font_fam,
+  n_threads = 1L
+)$plot
+```
+
+### Compiled OpenMP runtime check
+
+Check compiled multi-threading support on the current machine before scaling `n_threads` on national grids:
+
+```{r}
+fastcons_has_openmp()
+```
+
+## References
+
+- Bachman, S., Moat, J., Hill, A., de la Torre, J., & Scott, B. (2011). Supporting Red List threat assessments with GeoCAT: geospatial conservation assessment tool. *ZooKeys*, 150(150), 117-126. https://doi.org/10.3897/zookeys.150.2109
+- Dauby, G., Stévart, T., Droissart, V., Cosiaux, A., Deblauwe, V., Simo-Droissart, M., Sosef, M. S. M., Lowry, P. P., Schatz, G. E., Gereau, R. E., & Couvreur, T. L. P. (2017). ConR: An R package to assist large-scale multispecies preliminary conservation assessments using distribution data. *Ecology and Evolution*, 7(24), 11292-11303. https://doi.org/10.1002/ece3.3704
+- Gumbs, R., Gray, C. L., Böhm, M., Burfield, I. J., Couchman, O. R., Faith, D. P., Forest, F., Hoffmann, M., Isaac, N. J. B., Jetz, W., Mace, G. M., Mooers, A. O., Safi, K., Scott, O., Steel, M., Tucker, C. M., Pearse, W. D., Owen, N. R., & Rosindell, J. (2023). The EDGE2 protocol: Advancing the prioritisation of Evolutionarily Distinct and Globally Endangered species for practical conservation action. *PLOS Biology*, 21(2), e3001991. https://doi.org/10.1371/journal.pbio.3001991
+- Hanson, J. O., Schuster, R., Strimas-Mackey, M., Morrell, N., Edwards, B. P. M., Arcese, P., Bennett, J. R., & Possingham, H. P. (2025). Systematic conservation prioritization with the prioritizr R package. *Conservation Biology*, 39(1), e14376. https://doi.org/10.1111/cobi.14376
+- IUCN Standards and Petitions Committee (2024). *Guidelines for Using the IUCN Red List Categories and Criteria*, Version 16. Prepared by the Standards and Petitions Committee. https://www.iucnredlist.org/documents/RedListGuidelines.pdf
+- Moilanen, A. (2007). Landscape Zonation, benefit functions and target-based planning: Unifying reserve selection strategies. *Biological Conservation*, 134(4), 571-579. https://doi.org/10.1016/j.biocon.2006.09.008
+- Moilanen, A., Franco, A. M. A., Early, R. I., Fox, R., Wintle, B., & Thomas, C. D. (2005). Prioritizing multiple-use landscapes for conservation: methods for large multi-species planning problems. *Proceedings of the Royal Society B: Biological Sciences*, 272(1575), 1885-1891. https://doi.org/10.1098/rspb.2005.3164
